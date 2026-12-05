@@ -122,4 +122,9 @@ describe('mobile mode', () => {
     for (const sh of ['rudolph', 'toy', 'otter', 'carol', 'story']) expect(CHARACTERS.filter(c => c.show === sh).length, sh).toBeGreaterThanOrEqual(15); expect(Object.keys(SHOWS).length).toBe(6);
     for (const c of CHARACTERS) { const r = c.make(); const ph = { p: 0 }; for (let k = 0; k < 20; k++) animateRig(r, k * 0.1, 1, false, ph, 0.1); animateRig(r, 0, 0, false, ph, 0.016); r.group.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(r.group); expect(Number.isFinite(b.min.y) && Number.isFinite(b.max.y), c.id).toBe(true); if (!r.float) { expect(b.min.y, c.id + ' floor').toBeGreaterThan(-0.2); expect(b.min.y, c.id + ' floor').toBeLessThan(0.35); } expect(b.max.y - b.min.y, c.id + ' height').toBeGreaterThan(0.5); }
   }, 60000);
+  it('characters have 10x the detail of the first version at full detail and stay cheap to draw', () => {
+    let tris = 0, draws = 0, parts = 0; const sample = CHARACTERS.filter((_, i) => i % 5 === 0);
+    for (const c of sample) { const r = c.make(); r.group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { draws++; tris += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; } else parts++; }); }
+    expect(tris / sample.length).toBeGreaterThan(32730); expect(draws / sample.length).toBeLessThan(40);
+  }, 60000);
 });

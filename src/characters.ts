@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
  * Playable and wandering characters. Every character is built from primitives at runtime (no downloaded art): a rig with a pivoting
@@ -14,7 +15,15 @@ const mats = new Map<string, THREE.MeshStandardMaterial>();
 const M = (c: number, ei = 0.12, rough = 0.78) => { const k = `${c}:${ei}:${rough}`; let m = mats.get(k); if (!m) { m = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: ei, roughness: rough }); mats.set(k, m); } return m; };
 const geos = new Map<string, THREE.BufferGeometry>();
 const G = <T extends THREE.BufferGeometry>(k: string, f: () => T): T => { let g = geos.get(k) as T | undefined; if (!g) { g = f(); geos.set(k, g); } return g; };
-const SPH = () => G('s', () => new THREE.SphereGeometry(1, 14, 10)); const CYL = () => G('c', () => new THREE.CylinderGeometry(1, 1, 1, 10)); const BOX = () => G('b', () => new THREE.BoxGeometry(1, 1, 1)); const CON = () => G('n', () => new THREE.ConeGeometry(1, 1, 10));
+let DETAIL = 1; export const setCharacterDetail = (d: number) => { DETAIL = Math.max(0.15, Math.min(1, d)); }; export const getCharacterDetail = () => DETAIL;
+const hi = () => DETAIL > 0.6;
+const SPH = () => hi() ? G('s2', () => new THREE.SphereGeometry(1, 28, 20)) : G('s', () => new THREE.SphereGeometry(1, 14, 10)); const CYL = () => hi() ? G('c2', () => new THREE.CylinderGeometry(1, 1, 1, 20, 2)) : G('c', () => new THREE.CylinderGeometry(1, 1, 1, 10)); const BOX = () => G('b', () => new THREE.BoxGeometry(1, 1, 1)); const CON = () => hi() ? G('n2', () => new THREE.ConeGeometry(1, 1, 18, 2)) : G('n', () => new THREE.ConeGeometry(1, 1, 10));
+const TUFT = () => G('tuft', () => new THREE.SphereGeometry(1, 6, 4));
+let RS = 1; const rnd = () => { RS = (RS * 1664525 + 1013904223) >>> 0; return RS / 4294967296; };
+const seedFrom = (n: number) => { RS = (n * 2654435761) >>> 0 || 1; };
+const jit = (c: number, a: number) => { const k = 1 + (rnd() - 0.5) * a; const col = new THREE.Color(c); col.multiplyScalar(k); return col.getHex(); };
+const N = (n: number) => Math.max(1, Math.round(n * DETAIL));
+const VC = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, emissive: 0x16161e, emissiveIntensity: 1 });
 type P = [number, number, number];
 function mesh(parent: THREE.Object3D, geo: THREE.BufferGeometry, col: number, pos: P, scale: P, ei = 0.12, rot: P = [0, 0, 0], rough = 0.78) { const m = new THREE.Mesh(geo, M(col, ei, rough)); m.position.set(...pos); m.scale.set(...scale); m.rotation.set(...rot); parent.add(m); return m; }
 const sph = (p: THREE.Object3D, c: number, pos: P, r: P | number, ei?: number) => mesh(p, SPH(), c, pos, typeof r === 'number' ? [r, r, r] : r, ei);
@@ -23,6 +32,39 @@ const cyl = (p: THREE.Object3D, c: number, pos: P, r: number, h: number, ei?: nu
 const con = (p: THREE.Object3D, c: number, pos: P, r: number, h: number, ei?: number, rot?: P) => mesh(p, CON(), c, pos, [r, h, r], ei, rot);
 const pivot = (p: THREE.Object3D, pos: P) => { const g = new THREE.Group(); g.position.set(...pos); p.add(g); return g; };
 const newRig = (): Rig => ({ group: new THREE.Group(), legs: [], arms: [], head: null, tail: null, wheels: [], height: 1.8, float: false, bounce: false });
+
+
+/** Merge every opaque, non-glowing mesh of each pivot group into one vertex-coloured mesh so a very detailed rig still costs only a few draw calls. */
+function bake(r: Rig) {
+  const groups: THREE.Object3D[] = []; r.group.traverse(o => { if ((o as THREE.Mesh).isMesh === undefined || !(o as THREE.Mesh).isMesh) groups.push(o); });
+  for (const g of groups) {
+    const parts: THREE.BufferGeometry[] = []; const remove: THREE.Object3D[] = [];
+    for (const c of g.children) { const m = c as THREE.Mesh; if (!m.isMesh) continue; const mat = m.material as THREE.MeshStandardMaterial; if (mat.transparent || mat.emissiveIntensity > 1.0) continue; m.updateMatrix(); const geo = m.geometry.clone(); geo.applyMatrix4(m.matrix); const col = mat.color.clone().multiplyScalar(1 + mat.emissiveIntensity * 0.55); const n = geo.attributes.position.count; const arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { arr[i * 3] = Math.min(1, col.r); arr[i * 3 + 1] = Math.min(1, col.g); arr[i * 3 + 2] = Math.min(1, col.b); } geo.setAttribute('color', new THREE.BufferAttribute(arr, 3)); if (!geo.index) { /* keep non-indexed as is */ } parts.push(geo); remove.push(m); }
+    if (parts.length < 2) continue; const indexed = parts.filter(p => p.index).length; if (indexed !== 0 && indexed !== parts.length) { parts.forEach((p, i) => { if (!p.index) { const idx = Array.from({ length: p.attributes.position.count }, (_, k) => k); p.setIndex(idx); void i; } }); }
+    const merged = mergeGeometries(parts, false); if (!merged) continue; remove.forEach(m => g.remove(m)); const mm = new THREE.Mesh(merged, VC); mm.castShadow = false; g.add(mm);
+  }
+}
+const tint = (c: number, f: number) => { const k = new THREE.Color(c); k.multiplyScalar(f); return k.getHex(); };
+/** Fur or plush texture: many small tufts over an ellipsoid. */
+function furTufts(p: THREE.Object3D, col: number, c: P, rad: P, count: number, len: number) {
+  const n = N(count * 3.4); const up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < n; i++) { const u = rnd() * Math.PI * 2, v = rnd() * 2 - 1; const sp = Math.sqrt(1 - v * v); const nv = new THREE.Vector3(sp * Math.cos(u) / rad[0], v / rad[1], sp * Math.sin(u) / rad[2]).normalize(); const m = new THREE.Mesh(TUFT(), M(jit(col, 0.22), 0.1)); m.position.set(c[0] + sp * Math.cos(u) * rad[0] * 0.98, c[1] + v * rad[1] * 0.98, c[2] + sp * Math.sin(u) * rad[2] * 0.98).addScaledVector(nv, len * 0.35); m.quaternion.setFromUnitVectors(up, nv); m.scale.set(len * 0.36, len * 0.3, len * 0.36); p.add(m); }
+}
+/** Eye with sclera, iris, pupil, highlight, eyelid and brow. */
+function eye(p: THREE.Object3D, sx: number, y: number, z: number, r: number, iris: number, lidCol: number, browCol: number, sad = 0) {
+  sph(p, 0xfafafa, [sx, y, z], [r, r * 1.08, r * 0.7], 0.3); sph(p, iris, [sx, y, z + r * 0.45], [r * 0.62, r * 0.66, r * 0.3], 0.12); sph(p, 0x050505, [sx, y, z + r * 0.62], [r * 0.32, r * 0.34, r * 0.2], 0.02); sph(p, 0xffffff, [sx + r * 0.16, y + r * 0.2, z + r * 0.78], r * 0.12, 1.1);
+  if (hi()) { sph(p, lidCol, [sx, y + r * 0.62, z + r * 0.12], [r * 1.05, r * 0.46, r * 0.72], 0.14); box(p, browCol, [sx, y + r * 1.5, z + r * 0.15], [r * 1.5, r * 0.22, r * 0.2], 0.08, [0, 0, sad * Math.sign(sx || 1)]); }
+}
+function hand(p: THREE.Object3D, skin: number, y: number, s: number, claws = false) {
+  sph(p, skin, [0, y, 0], [0.07 * s, 0.065 * s, 0.045 * s], 0.15);
+  if (!hi()) return;
+  for (let f = 0; f < 4; f++) { const fx = (f - 1.5) * 0.026 * s; const len = (0.05 + (f === 1 || f === 2 ? 0.012 : 0)) * s; cyl(p, skin, [fx, y - 0.075 * s, 0.01 * s], 0.0115 * s, len, 0.14); cyl(p, skin, [fx, y - 0.075 * s - len * 0.8, 0.018 * s], 0.0105 * s, len * 0.8, 0.14, [0.35, 0, 0]); sph(p, skin, [fx, y - 0.075 * s - len * 1.15, 0.03 * s], 0.0105 * s, 0.14); if (claws) con(p, 0x2a2a2a, [fx, y - 0.075 * s - len * 1.3, 0.036 * s], 0.006 * s, 0.025 * s, 0.1, [Math.PI + 0.5, 0, 0]); }
+  cyl(p, skin, [0.055 * s, y - 0.02 * s, 0.025 * s], 0.0135 * s, 0.05 * s, 0.14, [0, 0, -0.7]); sph(p, skin, [0.075 * s, y - 0.04 * s, 0.03 * s], 0.0125 * s, 0.14);
+}
+function shoe(p: THREE.Object3D, col: number, legL: number, s: number, ang = 0) {
+  box(p, tint(col, 0.5), [0, -legL + 0.012 * s, 0.05 * s], [0.145 * s, 0.025 * s, 0.29 * s], 0.05); sph(p, col, [0, -legL + 0.06 * s, 0.07 * s], [0.075 * s, 0.062 * s, 0.15 * s], 0.08); sph(p, tint(col, 1.25), [0, -legL + 0.045 * s, 0.17 * s], [0.07 * s, 0.045 * s, 0.07 * s], 0.1); box(p, tint(col, 0.6), [0, -legL + 0.03 * s, -0.05 * s], [0.12 * s, 0.05 * s, 0.05 * s], 0.05);
+  if (hi()) { for (let i = 0; i < 3; i++) box(p, 0xe8e8e0, [0, -legL + 0.1 * s - i * 0.0, 0.04 * s + i * 0.035 * s], [0.07 * s, 0.006 * s, 0.012 * s], 0.2); sph(p, tint(col, 0.8), [0, -legL + 0.1 * s, -0.03 * s], [0.07 * s, 0.05 * s, 0.05 * s], 0.08); void ang; }
+}
 
 // ---------- species features ----------
 type Ears = 'round' | 'pointy' | 'long' | 'floppy' | 'none' | 'big'; type Snout = 'short' | 'long' | 'flat' | 'beak' | 'none' | 'wide'; type Tail = 'thin' | 'thick' | 'bushy' | 'paddle' | 'none' | 'fan' | 'up' | 'stripe';
@@ -42,11 +84,14 @@ const SPECIES: Record<string, Species> = {
 };
 interface BipedSpec { species: string; fur: number; belly?: number; top?: number; bottom?: number; hair?: number; hairStyle?: 'short' | 'long' | 'bun' | 'bald' | 'curly' | 'cap' | 'part'; hat?: 'top' | 'santa' | 'elf' | 'cap' | 'bonnet' | 'coon' | 'cowboy' | 'crown' | 'beret' | 'band' | 'helm'; hatCol?: number; hatCol2?: number; scale?: number; kid?: boolean; fat?: number; tall?: number; coat?: number; scarf?: number; glasses?: boolean; beard?: number; nose?: number; boots?: number; tool?: 'banjo' | 'washtub' | 'jug' | 'kazoo' | 'candycane' | 'bb' | 'sack' | 'lamp' | 'cane' | 'bag' | 'guitar' | 'keys' | 'drum' | 'sword' | 'hammer' | 'book' | 'wrench' | 'flag'; eye?: number; apron?: number; chain?: boolean; glow?: boolean; sleeveless?: boolean; skirt?: number; wings?: boolean }
 
+
 function biped(sp: BipedSpec): Rig {
   const r = newRig(); const s = (sp.scale ?? 1) * (sp.kid ? 0.72 : 1); const sh = SPECIES[sp.species]; const fat = sp.fat ?? 1; const tall = sp.tall ?? 1;
   const fur = sp.fur, top = sp.top ?? fur, bot = sp.bottom ?? fur; const legL = 0.78 * s * tall, torsoH = 0.72 * s * tall, headR = 0.25 * s * sh.head * (sp.kid ? 1.15 : 1); const W = 0.36 * s * fat;
-  const g = pivot(r.group, [0, 0, 0]); const furry = sp.species !== 'human' && sp.species !== 'elf' && sp.species !== 'doll' && sp.species !== 'clown';
-  for (const sx of [-1, 1]) { const lg = pivot(g, [sx * 0.13 * s * fat, legL, 0]); cyl(lg, bot, [0, -legL / 2 + 0.03, 0], 0.085 * s * fat, legL, 0.1); box(lg, sp.boots ?? (furry ? fur : 0x2a2420), [0, -legL + 0.05 * s, 0.05 * s], [0.14 * s, 0.1 * s, 0.26 * s], 0.05); r.legs.push(lg); }
+  seedFrom(sp.fur ^ (sp.species.length * 7919) ^ ((sp.top ?? 0) & 0xffff)); const g = pivot(r.group, [0, 0, 0]); const furry = sp.species !== 'human' && sp.species !== 'elf' && sp.species !== 'doll' && sp.species !== 'clown';
+  for (const sx of [-1, 1]) { const lg = pivot(g, [sx * 0.13 * s * fat, legL, 0]); cyl(lg, bot, [0, -legL / 2 + 0.03, 0], 0.085 * s * fat, legL, 0.1); const bootC = sp.boots ?? (furry ? fur : 0x2a2420);
+      if (hi()) { sph(lg, bot, [0, -legL * 0.5, 0.01], [0.092 * s * fat, 0.07 * s, 0.092 * s * fat], 0.1); cyl(lg, tint(bot, 1.1), [0, -0.1 * s, 0], 0.092 * s * fat, 0.03 * s, 0.1); cyl(lg, tint(bootC, 0.9), [0, -legL + 0.09 * s, 0], 0.086 * s * fat, 0.07 * s, 0.1); if (furry) furTufts(lg, bot, [0, -legL * 0.5, 0], [0.09 * s * fat, legL * 0.5, 0.09 * s * fat], 28, 0.06 * s); }
+      shoe(lg, bootC, legL, s * fat); r.legs.push(lg); }
   sph(g, bot, [0, legL + 0.02 * s, 0], [W * 0.95, 0.13 * s, 0.2 * s * fat]);
   if (sp.skirt !== undefined) con(g, sp.skirt, [0, legL - 0.08 * s, 0], 0.34 * s * fat, 0.5 * s, 0.1);
   const tor = cyl(g, top, [0, legL + torsoH / 2, 0], W, torsoH, 0.14); tor.scale.z = W * 0.66;
@@ -54,15 +99,28 @@ function biped(sp: BipedSpec): Rig {
   if (sp.belly !== undefined) sph(g, sp.belly, [0, legL + torsoH * 0.45, 0.12 * s], [W * 0.78, torsoH * 0.38, 0.14 * s], 0.15);
   if (sp.apron !== undefined) box(g, sp.apron, [0, legL + torsoH * 0.42, W * 0.5], [W * 1.2, torsoH * 0.7, 0.03], 0.12);
   if (sp.chain) cyl(g, 0xc9c9c9, [0, legL + torsoH * 0.55, W * 0.5], 0.22 * s, 0.03, 0.4, [Math.PI / 2, 0, 0]);
+  if (hi()) {
+    tor.scale.x = W * 0.9; sph(g, top, [0, legL + torsoH * 0.66, 0], [W * 1.02, torsoH * 0.4, W * 0.68], 0.14); sph(g, top, [0, legL + torsoH * 0.3, 0], [W * 0.97, torsoH * 0.34, W * 0.66], 0.14);
+    const tz = W * 0.66 + 0.012; sph(g, top, [0, legL + torsoH - 0.03 * s, 0], [W * 0.98, 0.07 * s, W * 0.66], 0.14); cyl(g, tint(top, 0.85), [0, legL + torsoH + 0.035 * s, 0], 0.075 * s, 0.07 * s, 0.14); // shoulders + neck
+    if (sp.coat !== undefined || sp.species === 'human' || sp.species === 'elf' || sp.species === 'clown') { for (let i = 0; i < 5; i++) sph(g, tint(sp.coat ?? top, 1.5), [0, legL + torsoH * (0.82 - i * 0.16), tz + 0.02], 0.018 * s, 0.35); box(g, tint(sp.coat ?? top, 0.7), [0, legL + torsoH * 0.5, tz + 0.004], [0.012, torsoH * 0.78, 0.01], 0.1); for (const sx of [-1, 1]) { box(g, tint(sp.coat ?? top, 1.15), [sx * 0.05 * s, legL + torsoH - 0.06 * s, tz + 0.006], [0.07 * s, 0.1 * s, 0.014], 0.12, [0, 0, sx * 0.5]); box(g, tint(sp.coat ?? top, 0.8), [sx * W * 0.55, legL + torsoH * 0.3, tz], [0.1 * s, 0.09 * s, 0.015], 0.1); } }
+    cyl(g, 0x2a2018, [0, legL + 0.05 * s, 0], W * 0.97, 0.05 * s, 0.1).scale.z = W * 0.67; box(g, 0xd8b04a, [0, legL + 0.05 * s, tz + 0.01], [0.06 * s, 0.045 * s, 0.014], 0.5); // belt + buckle
+    for (let i = 0; i < 8; i++) { const sxn = i % 2 ? 1 : -1; box(g, tint(top, 0.75), [sxn * (0.02 + (i >> 1) * 0.07) * s, legL + 0.12 * s + (i >> 1) * 0.15 * s, -tz], [0.012, 0.1 * s, 0.01], 0.05); }
+    for (const sx of [-1, 1]) { sph(g, tint(bot, 1.1), [sx * 0.13 * s * fat, legL - 0.02 * s, 0.01], [0.1 * s * fat, 0.1 * s, 0.095 * s], 0.1); box(g, tint(bot, 0.72), [sx * 0.13 * s * fat, legL - 0.18 * s, 0.087 * s * fat], [0.008, 0.28 * s, 0.006], 0.05); } // hips, trouser creases
+    if (furry) { furTufts(g, top === fur ? fur : fur, [0, legL + torsoH / 2, 0], [W, torsoH / 2, W * 0.66], 130, 0.075 * s); furTufts(g, fur, [0, legL + torsoH * 0.4, -0.02], [W * 0.9, torsoH * 0.3, W * 0.7], 40, 0.07 * s); }
+    if (sp.species === 'doll' || sp.species === 'bear' || sp.species === 'tiger' || sp.species === 'mouse' || sp.species === 'monkey' || sp.species === 'rabbit') for (let i = 0; i < 22; i++) box(g, 0x2a1c14, [0, legL + 0.06 * s + i * (torsoH - 0.1 * s) / 22, tz + 0.006], [0.02 * s, 0.008, 0.008], 0.05, [0, 0, (i % 2) * 0.9 - 0.45]); // plush stitching
+  }
   if (sp.scarf !== undefined) { cyl(g, sp.scarf, [0, legL + torsoH + 0.02 * s, 0], W * 0.75, 0.1 * s, 0.2); box(g, sp.scarf, [W * 0.55, legL + torsoH - 0.2 * s, W * 0.5], [0.1 * s, 0.4 * s, 0.04], 0.2); }
   if (sp.species === 'snowman') { sph(g, 0xf4f8ff, [0, legL + torsoH * 0.5, 0], [W * 1.5, torsoH * 0.8, W * 1.2], 0.4); }
-  for (const sx of [-1, 1]) { const ar = pivot(g, [sx * (W + 0.05 * s), legL + torsoH - 0.07 * s, 0]); const arm = cyl(ar, sp.sleeveless ? fur : (sp.coat ?? top), [0, -0.27 * s * tall, 0], 0.065 * s, 0.56 * s * tall, 0.12); void arm; sph(ar, furry && !sp.sleeveless ? fur : (sp.species === 'doll' ? sp.fur : 0xf0c8a0), [0, -0.58 * s * tall, 0], 0.075 * s, 0.15); r.arms.push(ar); }
+  for (const sx of [-1, 1]) { const ar = pivot(g, [sx * (W + 0.05 * s), legL + torsoH - 0.07 * s, 0]); const sleeveC = sp.sleeveless ? fur : (sp.coat ?? top); const arm = cyl(ar, sleeveC, [0, -0.27 * s * tall, 0], 0.065 * s, 0.56 * s * tall, 0.12); void arm; const handC = furry && !sp.sleeveless ? fur : (sp.species === 'doll' ? sp.fur : 0xf0c8a0);
+      if (hi()) { sph(ar, sleeveC, [0, 0, 0], 0.085 * s, 0.12); sph(ar, sleeveC, [0, -0.27 * s * tall, -0.01], [0.072 * s, 0.07 * s, 0.072 * s], 0.12); cyl(ar, tint(sleeveC, 0.8), [0, -0.5 * s * tall, 0], 0.072 * s, 0.045 * s, 0.1); cyl(ar, tint(sleeveC, 1.18), [0, -0.53 * s * tall, 0], 0.07 * s, 0.015 * s, 0.1); if (furry && !sp.sleeveless) furTufts(ar, handC, [0, -0.27 * s * tall, 0], [0.065 * s, 0.28 * s * tall, 0.065 * s], 24, 0.055 * s); }
+      const hg = pivot(ar, [0, -0.58 * s * tall, 0]); hand(hg, handC, 0, s, furry && (sp.species === 'bumble' || sp.species === 'dragon' || sp.species === 'cat' || sp.species === 'tiger')); r.arms.push(ar); }
   const hd = pivot(g, [0, legL + torsoH + headR * 0.85, 0]); r.head = hd; const faceCol = furry ? fur : (sp.species === 'doll' ? fur : 0xf0c8a0);
   if (sp.species === 'ghost') { /* handled by object builder */ }
   sph(hd, faceCol, [0, 0, 0], [headR, headR * (sp.species === 'frog' || sp.species === 'catfish' ? 0.8 : 1.02), headR * 0.95], 0.18);
   const eyeC = sp.eye ?? 0x111111; const ez = headR * 0.82; const ex = headR * 0.38;
-  if (sh.bulge) { for (const sx of [-1, 1]) { sph(hd, 0xf6f6f6, [sx * ex, headR * 0.75, ez * 0.55], headR * 0.3, 0.3); sph(hd, eyeC, [sx * ex, headR * 0.75, ez * 0.55 + headR * 0.22], headR * 0.14, 0.05); } }
-  else for (const sx of [-1, 1]) { sph(hd, 0xffffff, [sx * ex, headR * 0.12, ez], headR * 0.16, 0.3); sph(hd, eyeC, [sx * ex, headR * 0.12, ez + headR * 0.11], headR * 0.09, 0.05); }
+  if (sh.bulge) { for (const sx of [-1, 1]) { sph(hd, faceCol, [sx * ex, headR * 0.7, ez * 0.5], headR * 0.36, 0.2); eye(hd, sx * ex, headR * 0.78, ez * 0.6, headR * 0.26, hi() ? 0xd8a020 : eyeC, faceCol, tint(faceCol, 0.6)); } }
+  else for (const sx of [-1, 1]) { if (hi()) eye(hd, sx * ex, headR * 0.12, ez, headR * 0.17, sp.eye !== undefined ? sp.eye : (furry ? 0x2a1608 : 0x3a6a8a), faceCol, sp.hair !== undefined ? sp.hair : tint(faceCol, 0.55), sp.kid ? 0.15 : 0); else { sph(hd, 0xffffff, [sx * ex, headR * 0.12, ez], headR * 0.16, 0.3); sph(hd, eyeC, [sx * ex, headR * 0.12, ez + headR * 0.11], headR * 0.09, 0.05); } }
+  if (hi()) { for (const sx of [-1, 1]) { sph(hd, 0xff9aa0, [sx * headR * 0.62, -headR * 0.18, ez * 0.78], [headR * 0.15, headR * 0.1, headR * 0.06], 0.12); } sph(hd, tint(faceCol, 0.95), [0, -headR * 0.05, ez + headR * 0.05], [headR * 0.1, headR * 0.16, headR * 0.1], 0.14); sph(hd, 0x8a2a3a, [0, -headR * 0.5, ez * 0.86], [headR * 0.2, headR * 0.05, headR * 0.06], 0.1); sph(hd, 0xe0707a, [0, -headR * 0.54, ez * 0.84], [headR * 0.11, headR * 0.03, headR * 0.05], 0.1); for (const sx of [-1, 1]) box(hd, tint(faceCol, 0.65), [sx * headR * 0.1, -headR * 0.05, ez + headR * 0.17], [headR * 0.03, headR * 0.05, headR * 0.03], 0.05); if (furry) { furTufts(hd, faceCol, [0, 0, 0], [headR, headR, headR * 0.95], 90, headR * 0.28); furTufts(hd, faceCol, [0, headR * 0.3, -headR * 0.2], [headR * 0.9, headR * 0.7, headR * 0.8], 40, headR * 0.3); } }
   const nose = sp.nose ?? (furry ? 0x1b1b1b : 0xe0a58a);
   switch (sh.snout) {
     case 'short': sph(hd, faceCol, [0, -headR * 0.25, ez * 0.95], [headR * 0.42, headR * 0.3, headR * 0.35], 0.18); sph(hd, nose, [0, -headR * 0.12, ez * 0.95 + headR * 0.3], headR * 0.1, 0.1); break;
@@ -106,6 +164,7 @@ function biped(sp: BipedSpec): Rig {
   if (sp.hair !== undefined && (sp.species === 'human' || sp.species === 'elf' || sp.species === 'clown' || sp.species === 'doll')) {
     const hs = sp.hairStyle ?? 'short'; if (hs !== 'bald') { sph(hd, sp.hair, [0, headR * 0.28, -headR * 0.12], [headR * 1.06, headR * 0.86, headR * 1.02], 0.15); }
     if (hs === 'long') sph(hd, sp.hair, [0, -headR * 0.5, -headR * 0.5], [headR * 1.0, headR * 1.3, headR * 0.5], 0.15);
+    if (hi() && hs !== 'bald') { for (let i = 0; i < 70; i++) { const u = rnd() * Math.PI * 2, v = rnd() * 0.9 + 0.1; const sp2 = Math.sqrt(1 - v * v); const nv = new THREE.Vector3(sp2 * Math.cos(u), v, sp2 * Math.sin(u)); if (nv.z > 0.55 && nv.y < 0.5) continue; const m = new THREE.Mesh(TUFT(), M(jit(sp.hair, 0.3), 0.1)); m.position.set(nv.x * headR * 1.04, headR * 0.1 + nv.y * headR * 1.04, nv.z * headR * 1.0 - headR * 0.1); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), nv); m.scale.set(headR * 0.1, headR * (hs === 'long' ? 0.75 : 0.42), headR * 0.1); hd.add(m); } for (let i = 0; i < 5; i++) box(hd, sp.hair, [(i - 2) * headR * 0.28, headR * 0.72, ez * 0.9], [headR * 0.3, headR * 0.12, headR * 0.1], 0.1, [0.4, 0, (i - 2) * 0.12]); }
     if (hs === 'bun') sph(hd, sp.hair, [0, headR * 1.2, -headR * 0.3], headR * 0.4, 0.15);
     if (hs === 'curly') for (let i = 0; i < 8; i++) sph(hd, sp.hair, [Math.cos(i * 0.8) * headR * 0.9, headR * 0.5, Math.sin(i * 0.8) * headR * 0.9], headR * 0.28, 0.15);
     if (hs === 'part') box(hd, 0x111111, [headR * 0.2, headR * 0.98, headR * 0.1], [0.02, 0.02, headR * 1.2], 0.05);
@@ -139,8 +198,9 @@ function biped(sp: BipedSpec): Rig {
     case 'stripe': cyl(tl, fur, [0, -0.1 * s, -0.4 * s], 0.05 * s, 0.9 * s, 0.1, [1.1, 0, 0]); for (let i = 0; i < 4; i++) cyl(tl, 0x1c1c1c, [0, -0.0 * s - i * 0.02 * s, -(0.15 + i * 0.18) * s], 0.055 * s, 0.05 * s, 0.05, [1.1, 0, 0]); break;
     default: break;
   }
+  if (hi() && sh.tail !== 'none') furTufts(tl, sh.tail === 'bushy' || sh.tail === 'up' ? (sp.belly ?? fur) : fur, [0, 0, -0.2 * s], [0.07 * s, 0.07 * s, 0.3 * s], sh.tail === 'bushy' || sh.tail === 'up' ? 50 : 24, 0.06 * s);
   addTool(r, g, sp, s, legL, torsoH, W);
-  r.height = legL + torsoH + headR * 2.2 + (sp.hat === 'top' ? 0.4 * s : sp.hat === 'santa' || sp.hat === 'elf' ? headR : 0.05); r.group.add(g); return r;
+  r.height = legL + torsoH + headR * 2.2 + (sp.hat === 'top' ? 0.4 * s : sp.hat === 'santa' || sp.hat === 'elf' ? headR : 0.05); r.group.add(g); bake(r); return r;
 }
 function addTool(r: Rig, g: THREE.Object3D, sp: BipedSpec, s: number, legL: number, torsoH: number, W: number) {
   const arm = r.arms[1]; if (!sp.tool || !arm) return; const hand: P = [0, -0.6 * s, 0.05];
@@ -170,7 +230,7 @@ function addTool(r: Rig, g: THREE.Object3D, sp: BipedSpec, s: number, legL: numb
 // ---------- four legged characters ----------
 interface QuadSpec { kind: 'reindeer' | 'dog' | 'horse' | 'elephant' | 'lion' | 'deer'; body: number; belly?: number; nose?: number; scale?: number; antlers?: boolean; glow?: boolean; collar?: number; spots?: boolean; saddle?: number; wings?: boolean; blanket?: number; bells?: boolean; rocker?: boolean; hair?: number; fawn?: boolean; star?: number }
 function quad(sp: QuadSpec): Rig {
-  const r = newRig(); const s = sp.scale ?? 1; const g = pivot(r.group, [0, 0, 0]); const el = sp.kind === 'elephant', hs = sp.kind === 'horse' || sp.kind === 'reindeer' || sp.kind === 'deer'; const legL = (el ? 0.7 : sp.kind === 'dog' ? 0.38 : 0.8) * s; const bodyL = (el ? 1.5 : sp.kind === 'dog' ? 0.8 : 1.2) * s; const bodyH = (el ? 0.8 : 0.45) * s;
+  seedFrom(sp.body ^ 977); const r = newRig(); const s = sp.scale ?? 1; const g = pivot(r.group, [0, 0, 0]); const el = sp.kind === 'elephant', hs = sp.kind === 'horse' || sp.kind === 'reindeer' || sp.kind === 'deer'; const legL = (el ? 0.7 : sp.kind === 'dog' ? 0.38 : 0.8) * s; const bodyL = (el ? 1.5 : sp.kind === 'dog' ? 0.8 : 1.2) * s; const bodyH = (el ? 0.8 : 0.45) * s;
   sph(g, sp.body, [0, legL + bodyH * 0.55, 0], [bodyH * 0.8, bodyH, bodyL * 0.6], 0.15); if (sp.belly !== undefined) sph(g, sp.belly, [0, legL + bodyH * 0.2, 0.05], [bodyH * 0.62, bodyH * 0.55, bodyL * 0.5], 0.15);
   if (sp.blanket !== undefined) box(g, sp.blanket, [0, legL + bodyH * 1.1, 0], [bodyH * 1.2, 0.05, bodyL * 0.5], 0.2);
   if (sp.saddle !== undefined) box(g, sp.saddle, [0, legL + bodyH * 1.25, 0.05], [bodyH * 0.9, 0.08, bodyL * 0.3], 0.2);
@@ -180,18 +240,25 @@ function quad(sp: QuadSpec): Rig {
   const hd = pivot(nk, [0, nl * 0.85, nl * 0.5]); r.head = hd; const hr = (el ? 0.3 : sp.kind === 'dog' ? 0.2 : 0.17) * s; sph(hd, sp.body, [0, 0, 0], [hr, hr * 0.95, hr * 1.15], 0.15);
   const mz = sp.kind === 'dog' ? 0.5 : hs ? 0.8 : 0.45; sph(hd, sp.belly ?? sp.body, [0, -hr * 0.3, hr * (1.0 + mz * 0.4)], [hr * 0.6, hr * 0.5, hr * mz], 0.15);
   sph(hd, sp.nose ?? 0x1a1a1a, [0, -hr * 0.2, hr * (1.5 + mz * 0.6)], hr * 0.2, sp.glow ? 1.8 : 0.08); if (sp.glow) { sph(hd, 0xff2020, [0, -hr * 0.2, hr * (1.5 + mz * 0.6)], hr * 0.34, 2.2); }
-  for (const sx of [-1, 1]) { sph(hd, 0xffffff, [sx * hr * 0.55, hr * 0.2, hr * 0.85], hr * 0.2, 0.3); sph(hd, 0x111111, [sx * hr * 0.55, hr * 0.2, hr * 1.0], hr * 0.1, 0.05); }
+  for (const sx of [-1, 1]) { if (hi()) eye(hd, sx * hr * 0.6, hr * 0.22, hr * 0.78, hr * 0.2, 0x3a2410, sp.body, tint(sp.body, 0.6)); else { sph(hd, 0xffffff, [sx * hr * 0.55, hr * 0.2, hr * 0.85], hr * 0.2, 0.3); sph(hd, 0x111111, [sx * hr * 0.55, hr * 0.2, hr * 1.0], hr * 0.1, 0.05); } }
+  if (hi()) { for (const sx of [-1, 1]) { sph(hd, 0x1a1010, [sx * hr * 0.14, -hr * 0.18, hr * (1.5 + mz * 0.6) + hr * 0.1], hr * 0.05, 0.05); } box(hd, 0x3a1818, [0, -hr * 0.42, hr * (1.0 + mz * 0.5)], [hr * 0.4, hr * 0.03, hr * 0.5], 0.05); sph(hd, 0xe0707a, [0, -hr * 0.44, hr * (1.0 + mz * 0.4)], [hr * 0.14, hr * 0.03, hr * 0.2], 0.1); for (let k = 0; k < 6; k++) cyl(hd, 0xdddddd, [(k - 2.5) * hr * 0.09, -hr * 0.25, hr * (1.45 + mz * 0.4)], 0.004 * s, hr * 0.5, 0.1, [Math.PI / 2, 0, (k - 2.5) * 0.12]); furTufts(hd, sp.body, [0, 0, 0], [hr, hr * 0.95, hr * 1.1], 70, hr * 0.28); furTufts(hd, sp.belly ?? sp.body, [0, -hr * 0.3, hr * (1.0 + mz * 0.4)], [hr * 0.6, hr * 0.5, hr * mz], 30, hr * 0.2); }
   for (const sx of [-1, 1]) { if (el) sph(hd, sp.body, [sx * hr * 1.2, hr * 0.2, -hr * 0.1], [hr * 0.15, hr * 1.1, hr * 1.0], 0.12); else if (sp.kind === 'dog') sph(hd, sp.hair ?? sp.body, [sx * hr * 0.9, 0, -hr * 0.2], [hr * 0.15, hr * 0.6, hr * 0.35], 0.12); else con(hd, sp.body, [sx * hr * 0.6, hr * 1.1, -hr * 0.2], hr * 0.22, hr * 0.7, 0.12, [0, 0, -sx * 0.4]); }
   if (sp.antlers) for (const sx of [-1, 1]) { cyl(hd, 0xd8c8a0, [sx * hr * 0.5, hr * 1.5, -hr * 0.3], 0.02 * s, hr * 2.2, 0.2, [0, 0, -sx * 0.45]); for (let k = 0; k < 3; k++) cyl(hd, 0xd8c8a0, [sx * (hr * (0.9 + k * 0.35)), hr * (1.8 + k * 0.55), -hr * 0.3], 0.016 * s, hr * 0.9, 0.2, [0.3, 0, -sx * (0.9 + k * 0.1)]); }
   if (el) { for (let i = 0; i < 5; i++) cyl(hd, sp.body, [0, -hr * 0.3 - i * hr * 0.35, hr * (1.2 + i * 0.25)], hr * (0.3 - i * 0.03), hr * 0.5, 0.15, [0.7 + i * 0.15, 0, 0]); for (const sx of [-1, 1]) con(hd, 0xf4f0e0, [sx * hr * 0.35, -hr * 0.6, hr * 1.3], hr * 0.07, hr * 0.5, 0.3, [1.2, 0, 0]); }
   if (sp.kind === 'lion') { for (let i = 0; i < 10; i++) sph(hd, sp.hair ?? 0xd09030, [Math.cos(i * 0.63) * hr * 1.1, Math.sin(i * 0.63) * hr * 1.1, -hr * 0.3], hr * 0.5, 0.2); }
+  if (hi()) {
+    if (sp.kind !== 'elephant') furTufts(g, sp.body, [0, legL + bodyH * 0.55, 0], [bodyH * 0.8, bodyH, bodyL * 0.6], 260, 0.08 * s); else for (let i = 0; i < 80; i++) { const an = rnd() * 6.28; box(g, tint(sp.body, 0.85), [Math.cos(an) * bodyH * 0.78, legL + bodyH * (0.2 + rnd() * 0.8), (rnd() - 0.5) * bodyL * 0.9], [0.18 * s, 0.01, 0.01], 0.05, [0, 0, an]); } // elephant skin wrinkles
+    furTufts(nk, sp.body, [0, nl * 0.4, nl * 0.2], [0.1 * s, nl * 0.5, 0.1 * s], 40, 0.07 * s);
+    if (sp.kind === 'horse' || sp.kind === 'reindeer' || sp.kind === 'deer') for (let i = 0; i < 26; i++) { const t2 = i / 26; const m = new THREE.Mesh(TUFT(), M(jit(sp.hair ?? tint(sp.body, 0.6), 0.2), 0.1)); m.position.set((rnd() - 0.5) * 0.03, legL + bodyH * 0.95 + nl * 0.2 + t2 * nl * 0.75, bodyL * 0.38 - 0.05 * s + t2 * nl * 0.2); m.rotation.x = -0.4; m.scale.set(0.02 * s, 0.14 * s, 0.02 * s); g.add(m); }
+    for (const lg of r.legs) { sph(lg, sp.body, [0, -legL * 0.5, 0], [0.075 * s * (el ? 2.2 : 1), 0.09 * s, 0.075 * s * (el ? 2.2 : 1)], 0.1); furTufts(lg, sp.body, [0, -legL / 2, 0], [0.07 * s * (el ? 2.2 : 1), legL * 0.5, 0.07 * s * (el ? 2.2 : 1)], 22, 0.06 * s); if (hs) { for (const sx of [-1, 1]) box(lg, 0x15100c, [sx * 0.018 * s, -legL + 0.02 * s, 0.045 * s], [0.03 * s, 0.05 * s, 0.1 * s], 0.05); cyl(lg, 0x3a2c22, [0, -legL + 0.09 * s, 0], 0.062 * s, 0.03 * s, 0.1); } else if (!el) { for (let c = 0; c < 4; c++) con(lg, 0x222222, [(c - 1.5) * 0.02 * s, -legL + 0.02 * s, 0.07 * s], 0.006 * s, 0.03 * s, 0.1, [Math.PI / 2 + 0.2, 0, 0]); } }
+  }
   if (sp.collar !== undefined) { cyl(nk, sp.collar, [0, nl * 0.1, nl * 0.1], 0.12 * s, 0.05, 0.4); if (sp.bells) sph(nk, 0xffd24a, [0, nl * 0.05, nl * 0.3], 0.04 * s, 0.9); }
   if (sp.spots) for (let i = 0; i < 6; i++) sph(g, 0xe0407a, [Math.cos(i * 1.1) * bodyH * 0.55, legL + bodyH * (0.7 + (i % 3) * 0.2), Math.sin(i * 2.3) * bodyL * 0.3], 0.09 * s, 0.3);
   if (sp.wings) for (const sx of [-1, 1]) { const w = pivot(g, [sx * bodyH * 0.6, legL + bodyH * 1.0, 0]); box(w, 0xf4ecd8, [sx * 0.5 * s, 0.2 * s, 0], [1.0 * s, 0.04, 0.6 * s], 0.35, [0, 0, sx * 0.4]); r.arms.push(w); }
   if (sp.star !== undefined) sph(g, sp.star, [0, legL + bodyH * 1.2, 0.2 * s], 0.06 * s, 1.2);
   const tl = pivot(g, [0, legL + bodyH * 0.9, -bodyL * 0.35]); r.tail = tl; if (sp.kind === 'dog') cyl(tl, sp.body, [0, 0.12 * s, -0.08 * s], 0.04 * s, 0.35 * s, 0.1, [-0.6, 0, 0]); else if (sp.kind === 'lion') { cyl(tl, sp.body, [0, -0.2 * s, -0.1 * s], 0.025 * s, 0.7 * s, 0.1, [0.2, 0, 0]); sph(tl, sp.hair ?? 0xd09030, [0, -0.55 * s, -0.12 * s], 0.08 * s, 0.2); } else sph(tl, sp.belly ?? sp.body, [0, -0.05 * s, -0.08 * s], [0.07 * s, 0.1 * s, 0.1 * s], 0.2);
   if (sp.rocker) for (const sx of [-1, 1]) { const rk = box(g, 0x6a3a1a, [sx * bodyH * 0.55, 0.06 * s, 0], [0.08 * s, 0.07 * s, bodyL * 1.2], 0.1); rk.rotation.x = 0; }
-  r.height = legL + bodyH + nl + hr * 2.4 + (sp.antlers ? hr * 2 : 0); r.group.add(g); return r;
+  r.height = legL + bodyH + nl + hr * 2.4 + (sp.antlers ? hr * 2 : 0); r.group.add(g); bake(r); return r;
 }
 
 // ---------- object style characters ----------
@@ -217,7 +284,8 @@ function obj(sp: ObjSpec): Rig {
     case 'birdfish': sph(g, sp.color, [0, 0.6 * s, 0], [0.4 * s, 0.35 * s, 0.6 * s], 0.2); box(g, c2, [0, 0.6 * s, -0.7 * s], [0.04, 0.4 * s, 0.4 * s], 0.2); for (const sx of [-1, 1]) box(g, c2, [sx * 0.5 * s, 0.7 * s, 0], [0.5 * s, 0.04, 0.3 * s], 0.2, [0, 0, sx * 0.3]); con(g, 0xf0b020, [0, 0.65 * s, 0.7 * s], 0.08 * s, 0.3 * s, 0.2, [Math.PI / 2, 0, 0]); eyes(g, 0.78 * s, 0.4 * s, 0.17 * s, 0.07 * s); legs2(g, 0.3 * s, 0xf0b020, 0.12 * s); r.height = 1.0 * s; break;
     case 'dragon': case 'leglamp': case 'present': box(g, sp.color, [0, 0.4 * s, 0], [0.7 * s, 0.7 * s, 0.7 * s], 0.2); box(g, c2, [0, 0.4 * s, 0], [0.1 * s, 0.72 * s, 0.72 * s], 0.3); legs2(g, 0.1 * s, 0x222222, 0.2 * s); r.height = 1 * s; break;
   }
-  r.group.add(g); return r;
+  if (hi()) { seedFrom(sp.color ^ 31337); const bb = new THREE.Box3().setFromObject(g); const sz = bb.getSize(new THREE.Vector3()), cn = bb.getCenter(new THREE.Vector3()); for (let i = 0; i < 70; i++) { const ax = i % 3; const pos = new THREE.Vector3((rnd() - 0.5) * sz.x, bb.min.y + 0.15 * sz.y + rnd() * sz.y * 0.7, (rnd() - 0.5) * sz.z); const side = rnd() < 0.5 ? -1 : 1; if (ax === 0) pos.x = cn.x + side * sz.x * 0.5; else if (ax === 1) pos.z = cn.z + side * sz.z * 0.5; else pos.y = bb.max.y - 0.02; pos.x += cn.x * (ax === 0 ? 0 : 1) * 0; sph(g, tint(sp.color, 0.55), [pos.x, pos.y, pos.z], 0.018 * s, 0.35); if (i % 5 === 0) box(g, tint(sp.color, 1.35), [pos.x, pos.y, pos.z], [0.09 * s, 0.012 * s, 0.012 * s], 0.2); } }
+  r.group.add(g); bake(r); return r;
 }
 
 // ---------- roster ----------
@@ -370,7 +438,7 @@ export const CHARACTERS: Character[] = [
 ];
 export const CHARACTER_MAP = new Map(CHARACTERS.map(c => [c.id, c]));
 export const DEFAULT_AVATAR = 'kermit-tyree-santa';
-export const buildCharacter = (id: string): Rig => (CHARACTER_MAP.get(id) ?? CHARACTERS[0]).make();
+export const buildCharacter = (id: string, detail = DETAIL): Rig => { const prev = DETAIL; setCharacterDetail(detail); try { return (CHARACTER_MAP.get(id) ?? CHARACTERS[0]).make(); } finally { setCharacterDetail(prev); } };
 
 /** Walk, idle, jump and float animation. `speed` 0..1+, `air` true while jumping. */
 export function animateRig(r: Rig, t: number, speed: number, air: boolean, phaseRef: { p: number }, dt: number) {

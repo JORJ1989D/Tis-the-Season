@@ -12,13 +12,14 @@ interface Npc { rig: Rig; id: string; x: number; z: number; tx: number; tz: numb
 export class Cast {
   avatar: Rig | null = null; avatarId = DEFAULT_AVATAR; view: View = 'first'; private phase = { p: 0 }; private last = new THREE.Vector3(); face = 0; private vel = 0; npcs: Npc[] = []; private scene: THREE.Scene | null = null; suppress = false;
   attach(scene: THREE.Scene, id: string) { this.scene = scene; this.setAvatar(id); }
-  setAvatar(id: string) { this.avatarId = id; if (!this.scene) return; if (this.avatar) this.scene.remove(this.avatar.group); this.avatar = buildCharacter(id); this.avatar.group.visible = this.view !== 'first'; this.scene.add(this.avatar.group); }
+  detail = 1; avatarDetail = 1;
+  setAvatar(id: string) { this.avatarId = id; if (!this.scene) return; if (this.avatar) this.scene.remove(this.avatar.group); this.avatar = buildCharacter(id, this.avatarDetail); this.avatar.group.visible = this.view !== 'first'; this.scene.add(this.avatar.group); }
   cycle(): View { this.view = this.view === 'first' ? 'third' : this.view === 'third' ? 'drone' : 'first'; if (this.avatar) this.avatar.group.visible = this.view !== 'first'; return this.view; }
   populate(scene: THREE.Scene, obstacles: Obstacle[], size: number, count: number, rand: () => number) {
     const pool = CHARACTERS.filter(c => c.id !== this.avatarId); const free = (x: number, z: number) => obstacles.every(o => Math.abs(x - o.x) > o.hw + 1.2 || Math.abs(z - o.z) > o.hd + 1.2);
     for (let i = 0; i < count; i++) {
       let x = 0, z = 0, ok = false; for (let t = 0; t < 40 && !ok; t++) { x = (rand() * 2 - 1) * (size - 25); z = (rand() * 2 - 1) * (size - 25); ok = free(x, z) && Math.abs(x) > 5; } if (!ok) continue;
-      const c = pool[Math.floor(rand() * pool.length)]; const rig = c.make(); rig.group.position.set(x, 0, z); scene.add(rig.group);
+      const c = pool[Math.floor(rand() * pool.length)]; const rig = buildCharacter(c.id, this.detail); rig.group.position.set(x, 0, z); scene.add(rig.group);
       this.npcs.push({ rig, id: c.id, x, z, tx: x, tz: z, wait: rand() * 3, speed: 0.9 + rand() * 0.9, face: rand() * 6.28, phase: { p: rand() * 6 }, moving: 0 });
     }
   }

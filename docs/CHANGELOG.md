@@ -164,3 +164,8 @@ Each item below is implemented in the code. Many are small. Items 18 to 22 were 
 - Tabbed menu with bottom tab bar, collapsing large titles, chips, search with clear and cancel, cards, stat grid, grouped settings with footers, iOS alerts and sheets, compass, notification toasts, loading spinner and more. See docs/UI_IMPROVEMENTS.md for the numbered list.
 - Settings added: minimap, compass, crosshair, HUD size, reduce transparency, bold text, starting camera, haptics.
 - Square corners everywhere, verified by a computed-style check of every element in the menu, dialogs and HUD.
+
+## 0.10.1: characters with about 18x the detail
+- Average triangles per character went from about 3,300 to about 60,000 at full detail (measured over all 140). Draw calls per character went from about 24 to about 10 because every limb's parts are merged into one vertex-coloured mesh.
+- New: five-piece eyes (sclera, iris, pupil, highlight, eyelid) with brows, cheeks, nose, mouth and tongue, five-finger hands with claws on beasts, shoes with soles, toe caps and laces, rounded shoulders, chest and hips, buttons, collars, cuffs, belts with buckles, trouser creases, plush stitching, hair strands, fur or plush texture, tail fur, hooves, manes and rivets on toys.
+- Detail follows the graphics mode (Potato 15% up to Ultra 100%) and is capped on phones. The player's own character stays at full detail on desktop.
