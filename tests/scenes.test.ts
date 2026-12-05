@@ -1,3 +1,4 @@
+import { CHARACTERS, SHOWS, animateRig } from '../src/characters';
 import { describe, it, expect } from 'vitest';
 import scenes from '../data/scenes.json';
 import { buildWorld } from '../src/world';
@@ -115,5 +116,10 @@ describe('mobile mode', () => {
     expect(w.santa).not.toBeNull(); for (const k of ['santa', 'garage', 'barn', 'inflatable', 'hillside']) expect(kinds.has(k as never), k).toBe(true);
     expect(w.lights.rawCount).toBeGreaterThan(30000); expect(w.spawn.z).toBeGreaterThan(100);
     expect(w.obstacles.some(o => o.hw > 30 && Math.abs(o.x) > 100)).toBe(true);
+  }, 60000);
+  it('has 100+ unique characters across all five shows that build, stand on the floor and animate', () => {
+    expect(CHARACTERS.length).toBeGreaterThanOrEqual(100); expect(new Set(CHARACTERS.map(c => c.id)).size).toBe(CHARACTERS.length);
+    for (const sh of ['rudolph', 'toy', 'otter', 'carol', 'story']) expect(CHARACTERS.filter(c => c.show === sh).length, sh).toBeGreaterThanOrEqual(15); expect(Object.keys(SHOWS).length).toBe(6);
+    for (const c of CHARACTERS) { const r = c.make(); const ph = { p: 0 }; for (let k = 0; k < 20; k++) animateRig(r, k * 0.1, 1, false, ph, 0.1); animateRig(r, 0, 0, false, ph, 0.016); r.group.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(r.group); expect(Number.isFinite(b.min.y) && Number.isFinite(b.max.y), c.id).toBe(true); if (!r.float) { expect(b.min.y, c.id + ' floor').toBeGreaterThan(-0.2); expect(b.min.y, c.id + ' floor').toBeLessThan(0.35); } expect(b.max.y - b.min.y, c.id + ' height').toBeGreaterThan(0.5); }
   }, 60000);
 });

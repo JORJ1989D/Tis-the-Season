@@ -15,6 +15,9 @@ import { QUALITY, QUALITIES, stepDown } from './quality';
 import { load, save, reset, totalStars, exportSave, importSave, type SaveData, type Quality } from './save';
 import { Bursts } from './fx';
 import { Tour } from './tour';
+import { Cast, VIEW_LABEL } from './cast';
+import { CHARACTERS, SHOWS, type Show } from './characters';
+import { mulberry32 } from './rng';
 import { ACHIEVEMENTS, newlyUnlocked } from './achievements';
 
 const scenes = scenesJson as unknown as SceneDef[];
@@ -39,7 +42,7 @@ if (renderer) { canvas.addEventListener('webglcontextlost', e => { e.preventDefa
 const camera = new THREE.PerspectiveCamera(data.settings.fov, 1, 0.1, 900);
 const player = new Player(camera, canvas); const music = new Music(); music.volume = data.settings.volume;
 let world: World | null = null, def: SceneDef | null = null, composer: EffectComposer | null = null, bloom: UnrealBloomPass | null = null;
-let bursts: Bursts | null = null; let tour: Tour | null = null; const tourUi = $('tourui'); let active: Minigame | null = null, finaleUntil = 0, paused = true, quality: Quality = data.settings.quality, giftsRound: Set<number> = new Set(), wantShot = false;
+let chShow: Show = 'rudolph'; const cast = new Cast(); let castRand = mulberry32(7); let bursts: Bursts | null = null; let tour: Tour | null = null; const tourUi = $('tourui'); let active: Minigame | null = null, finaleUntil = 0, paused = true, quality: Quality = data.settings.quality, giftsRound: Set<number> = new Set(), wantShot = false;
 
 function applySettings() {
   const s = data.settings; mobile = s.mobile === 'on' || (s.mobile === 'auto' && device.isMobile); document.body.classList.toggle('mobile', mobile); document.body.classList.toggle('touch', mobile); LightField.perFrame = mobile ? 12000 : 30000; player.sensitivity = s.sensitivity; player.invertY = s.invertY; player.reducedMotion = s.reducedMotion; camera.fov = s.fov; camera.updateProjectionMatrix();
@@ -74,6 +77,7 @@ function startScene(s: SceneDef, opts: { tour?: boolean } = {}) {
       player.pos.copy(world.spawn); player.yaw = world.spawn.z > 0 ? 0 : Math.PI; player.pitch = -0.05;
       if (QUALITY[quality].bloom > 0) { composer = new EffectComposer(renderer); composer.addPass(new RenderPass(world.scene, camera)); bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), QUALITY[quality].bloom, 0.6, 0.85); composer.addPass(bloom); composer.addPass(new OutputPass()); }
       giftsRound = new Set(data.giftsFound[s.id] ?? []); world.gifts.forEach((g, i) => { g.visible = !giftsRound.has(i); }); world.golden.visible = !data.goldenFound.includes(s.id);
+      cast.npcs = []; cast.attach(world.scene, data.settings.avatar); castRand = mulberry32(s.seed + 5); cast.populate(world.scene, world.obstacles, world.size, Math.min(QUALITY[quality].npcs, mobile ? 6 : 99), castRand);
       resize(); overlay.classList.add('hidden'); hud.classList.remove('hidden'); paused = false; player.lock(); void wakeLock();
       data.last = s.id; data.stats.visits[s.id] = (data.stats.visits[s.id] ?? 0) + 1; save(data); history.replaceState(null, '', '#' + s.id); document.title = `${s.name} – OneShotD`;
       if (opts.tour) beginTour(); else { toast(`${s.name} — ${s.place}`); if (!data.tutorialDone) tutorial(); }
@@ -85,6 +89,7 @@ function tutorial() {
   data.tutorialDone = true; save(data); const steps = mobile ? ['Left stick to move, drag the right side to look', 'Collect the floating gifts. Tap 🎮 to start a minigame', 'The arrow and minimap point to your objective. 🎥 starts an automated tour'] : ['WASD to walk, mouse to look, Shift to run, Space to jump', 'Collect the floating gifts. Press 1–' + (def?.minigames.length ?? 4) + ' to start a minigame', 'The arrow and minimap point to your objective. H shows all controls'];
   steps.forEach((t, i) => setTimeout(() => toast(t, 3500), 2500 + i * 4200));
 }
+function cycleView() { const v = cast.cycle(); toast(`📷 ${VIEW_LABEL[v]}${v === 'first' ? '' : ' · ' + (CHARACTERS.find(c => c.id === cast.avatarId)?.name ?? '')}`, 2200); }
 function startMinigame(i: number) {
   if (!world || !def || !def.minigames[i]) return; active?.dispose(); const id = def.minigames[i];
   active = createMinigame(id, { world, player, scene: world.scene, camera, beatPos: () => music.position(performance.now() / 1000), toast, seed: def.seed, level: def.index, timeScale: timeScale(), burst: (p, c) => bursts?.burst(p, c), sfx: k => music.sfx(k) });
@@ -118,6 +123,7 @@ addEventListener('keydown', e => {
   if (e.code === 'F3') { e.preventDefault(); data.settings.showFps = !data.settings.showFps; applySettings(); save(data); return; }
   if (!world || paused) return;
   if (tour) { if (e.code === 'KeyT' || e.code === 'KeyQ') endTour(false); else if (e.code === 'ArrowRight' || e.code === 'KeyN') tour.next(); else if (e.code === 'ArrowLeft' || e.code === 'KeyB') tour.prev(); return; }
+  if (e.code === 'KeyV') { cycleView(); return; }
   if (e.code === 'KeyT') { beginTour(); return; }
   if (e.code === 'Space') { e.preventDefault(); active?.press?.('Space'); }
   if (e.code.startsWith('Digit')) { const n = Number(e.code.slice(5)); if (n === 0) { active?.dispose(); active = null; toast('Free exploration'); } else startMinigame(n - 1); }
@@ -126,7 +132,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyH') help();
   if (e.code === 'KeyP') showMenu(true);
 });
-function help() { overlay.classList.remove('hidden'); overlayBox.innerHTML = mobile ? `<h2>Touch controls</h2><div class="sheet"><p>Left stick: move (push to the edge to run)<br/>Drag the right side of the screen: look around<br/>Act: throw (hold to charge), photograph, or hit the beat<br/>Jump and Run buttons · 🎮 pick a minigame · 🎥 automated tour · 📷 photo · ↻ retry · ☰ menu<br/>Tip: add this page to your Home Screen for full screen</p></div><button id="closeHelp">Done</button>` : `<h2>Controls</h2><div class="sheet"><p>WASD / arrows move · Shift run · Space jump · Mouse look<br/>1–5 start minigame · 0 free roam · R restart minigame · T automated landmark tour (←/→ skip, T exits)<br/>Hold click to charge a snowball · F photo (saved as PNG) · M mute · F3 fps · P menu<br/>Gamepad: sticks move/look · A jump · B run · RT act<br/>Touch: left stick, drag right side to look, Jump/Act buttons</p></div><button id="closeHelp">Done</button>`; $('closeHelp').onclick = () => overlay.classList.add('hidden'); }
+function help() { overlay.classList.remove('hidden'); overlayBox.innerHTML = mobile ? `<h2>Touch controls</h2><div class="sheet"><p>Left stick: move (push to the edge to run)<br/>Drag the right side of the screen: look around<br/>Act: throw (hold to charge), photograph, or hit the beat<br/>Jump and Run buttons · 👁 first person, third person or drone view · 🎮 pick a minigame · 🎥 automated tour · 📷 photo · ↻ retry · ☰ menu<br/>Tip: add this page to your Home Screen for full screen</p></div><button id="closeHelp">Done</button>` : `<h2>Controls</h2><div class="sheet"><p>WASD / arrows move · Shift run · Space jump · Mouse look<br/>1–5 start minigame · 0 free roam · R restart minigame · T automated landmark tour (←/→ skip, T exits)<br/>Hold click to charge a snowball · F photo (saved as PNG) · M mute · F3 fps · P menu<br/>Gamepad: sticks move/look · A jump · B run · RT act<br/>Touch: left stick, drag right side to look, Jump/Act buttons</p></div><button id="closeHelp">Done</button>`; $('closeHelp').onclick = () => overlay.classList.add('hidden'); }
 document.addEventListener('pointerlockchange', () => { if (!player.locked && world && !paused && !mobile) { endTour(false); showMenu(true); } });
 addEventListener('blur', () => { if (world && !paused && !mobile) showMenu(true); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (world && !paused) { showMenu(true); } save(data); } else { wakeLock(); } });
@@ -148,7 +154,7 @@ addEventListener('pagehide', () => save(data));
   hold('tJump', () => player.keys.add('Space'), () => player.keys.delete('Space'));
   hold('tAct', () => { active?.press?.('Space'); chargeStart(); }, () => chargeRelease());
   const tap = (id: string, f: () => void) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); f(); });
-  tap('tMenu', () => showMenu(true)); tap('tPhoto', () => takePhoto()); tap('tRetry', () => { if (active && def) startMinigame(def.minigames.indexOf(active.id)); }); tap('tGames', () => openSheet());
+  tap('tView', () => cycleView()); tap('tMenu', () => showMenu(true)); tap('tPhoto', () => takePhoto()); tap('tRetry', () => { if (active && def) startMinigame(def.minigames.indexOf(active.id)); }); tap('tGames', () => openSheet());
   document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('gesturechange', e => e.preventDefault());
   document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
   addEventListener('contextmenu', e => { if (mobile) e.preventDefault(); });
@@ -168,7 +174,7 @@ function unlockIOSAudio() { try { const a = new Audio(SILENT_WAV); a.loop = true
 for (const ev of ['orientationchange']) addEventListener(ev, () => setTimeout(resize, 250)); window.visualViewport?.addEventListener('resize', () => resize());
 
 // ---- menu ----
-const EMOJI: Record<string, string> = { tree: '🎄', street: '🏘️', market: '🛍️', garden: '🌲', zoo: '🦌', drive: '🚗', tower: '🗼', village: '🏡', square: '⛲', water: '⛵', castle: '🏰' };
+const EMOJI: Record<string, string> = { farm: '🚜', tree: '🎄', street: '🏘️', market: '🛍️', garden: '🌲', zoo: '🦌', drive: '🚗', tower: '🗼', village: '🏡', square: '⛲', water: '⛵', castle: '🏰' };
 function showMenu(resume: boolean) {
   endTour(false); paused = true; downAt = 0; chargeEl.style.display = 'none'; hud.classList.add('hidden'); overlay.classList.add('hidden'); menu.classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock();
   const regions = ['All', ...Array.from(new Set(scenes.map(s => s.region)))]; let region = 'All', q = '', status = 'all', sort = 'tour';
@@ -184,11 +190,12 @@ function showMenu(resume: boolean) {
   <div class="seg" id="seg">${['all', 'incomplete', 'complete', 'favorites'].map(s => `<button data-st="${s}" class="${s === 'all' ? 'on' : ''}">${s === 'incomplete' ? 'To do' : s === 'complete' ? 'Done' : s === 'favorites' ? 'Favorites' : 'All'}</button>`).join('')}</div>
   <div class="group"><div class="row"><span class="lab">Region</span><select id="reg" aria-label="Region">${sel(regions, region)}</select></div><div class="row"><span class="lab">Sort by</span><select id="so" aria-label="Sort">${sel(['tour', 'name', 'stars', 'country'], sort)}</select></div></div>
   <div class="hdr">Displays</div><div class="group" id="grid" role="list"></div>
+  <div class="hdr">Your character</div><div class="group"><div class="row"><span class="lab">Show</span><select id="chshow" aria-label="Character show">${(Object.keys(SHOWS) as Show[]).map(k => `<option value="${k}" ${k === chShow ? 'selected' : ''}>${SHOWS[k]}</option>`).join('')}</select></div></div><div class="group" id="chars" role="list"></div><div class="rs" style="padding:6px 16px">Press V (or the 👁 button) to switch between first person, third person and drone view.</div>
   <div class="hdr">Settings</div><div class="group">
    <div class="row"><span class="lab">Graphics mode</span><select id="qual" aria-label="Graphics mode">${QUALITIES.map(q => `<option value="${q}" ${q === S.quality ? 'selected' : ''}>${QUALITY[q].label}</option>`).join('')}</select></div>${rowSel('dif', 'Difficulty', ['easy', 'normal', 'hard'], S.difficulty)}
    ${rowRange('vol', 'Volume', 0, 1, 0.05, S.volume)}${rowRange('sens', 'Look sensitivity', 0.3, 2.5, 0.1, S.sensitivity)}${rowRange('fov', 'Field of view', 55, 100, 1, S.fov)}
    ${rowSel('mob', 'Mobile mode (touch controls)', ['auto', 'on', 'off'], S.mobile)}${sw('inv', 'Invert Y', S.invertY)}${sw('rm', 'Reduce motion', S.reducedMotion)}${sw('big', 'Larger text', S.bigText)}${sw('fps', 'Show FPS', S.showFps)}${sw('ada', 'Auto-lower quality if slow', S.adaptive)}</div>
-  <div class="hdr">Controls</div><div class="group"><div class="row"><span class="rs" style="white-space:normal">WASD move · Shift run · Space jump · Mouse look · 1-5 minigames · 0 free roam · R retry · F photo · T automated tour · H help · M mute · P menu</span></div></div>
+  <div class="hdr">Controls</div><div class="group"><div class="row"><span class="rs" style="white-space:normal">WASD move · Shift run · Space jump · Mouse look · V camera view · 1-5 minigames · 0 free roam · R retry · F photo · T automated tour · H help · M mute · P menu</span></div></div>
   <div class="hdr">Achievements</div><div class="group" id="ach"></div>
   <div class="hdr">Stats</div><div class="group" id="stats"></div>
   <div class="hdr">Save data</div><div class="btnrow"><button class="sec" id="exp">Copy save code</button><button class="sec" id="imp">Import save code</button><button class="danger" id="rst">Reset progress</button></div><textarea id="code" class="hidden" rows="3"></textarea></div>`;
@@ -207,6 +214,10 @@ function showMenu(resume: boolean) {
     $('stats').innerHTML = [['Play time', fmt(data.stats.playSeconds)], ['Minigames won', data.stats.minigamesWon], ['Gifts found', data.stats.gifts], ['Golden gifts', data.stats.golden], ['Displays visited', Object.keys(data.stats.visits).length]].map(([k, v]) => `<div class="row" style="cursor:default"><span class="lab">${k}</span><span class="val">${v}</span></div>`).join('');
   };
   renderGrid();
+  const chars = $('chars'); const renderChars = () => {
+    chars.innerHTML = CHARACTERS.filter(c => c.show === chShow).map(c => `<div class="row" role="listitem" tabindex="0" data-ch="${c.id}"><div class="ico" style="background:#2c2c2e">${c.id === data.settings.avatar ? '✅' : '🎭'}</div><div class="rt"><div class="rn">${esc(c.name)}</div><div class="rs">${esc(c.about)}</div></div></div>`).join('');
+    chars.querySelectorAll<HTMLElement>('[data-ch]').forEach(r => { const pick = () => { data.settings.avatar = r.dataset.ch!; save(data); if (world) cast.setAvatar(data.settings.avatar); toast(`You are now ${CHARACTERS.find(c => c.id === data.settings.avatar)!.name}`, 2500); renderChars(); }; r.onclick = pick; r.onkeydown = e => { if ((e as KeyboardEvent).key === 'Enter') pick(); }; });
+  }; renderChars(); $('chshow').addEventListener('change', e => { chShow = (e.target as HTMLSelectElement).value as Show; renderChars(); });
   const on = (id: string, ev: string, f: (e: Event) => void) => ($(id) as HTMLElement).addEventListener(ev, f);
   const v = (e: Event) => (e.target as HTMLInputElement).value; const ck = (e: Event) => (e.target as HTMLInputElement).checked; const sv = () => { save(data); applySettings(); };
   on('q', 'input', e => { q = v(e); renderGrid(); }); on('reg', 'change', e => { region = v(e); renderGrid(); }); on('so', 'change', e => { sort = v(e); renderGrid(); });
@@ -246,7 +257,7 @@ function frame(now: number) {
   if (!paused) {
     const fp = tour ? tour.look : player.pos; if (world.sun.castShadow) { world.sun.position.set(fp.x - 50, 110, fp.z + 40); world.sun.target.position.set(fp.x, 0, fp.z); }
     if (tour) { tour.update(dt); tour.apply(camera); if (tour.done) endTour(true); } else player.update(dt, world.obstacles, world.size);
-    music.tick(); world.update(time); if (world.santa && !tour) { santaCool -= dt; if (santaCool <= 0 && Math.hypot(player.pos.x - world.santa.x, player.pos.z - world.santa.z) < 4.5) { santaCool = 25; toast('🎅 Santa Kermit: “Merry Christmas! Have a candy cane!” 🍬', 3500); music.sfx('pickup'); } } bursts?.update(dt); data.stats.playSeconds += dt; saveTimer += dt; if (saveTimer > 20) { saveTimer = 0; save(data); }
+    cast.suppress = !!tour; cast.update(dt, time, player, camera, world.obstacles, world.size, castRand); music.tick(); world.update(time); if (world.santa && !tour) { santaCool -= dt; if (santaCool <= 0 && Math.hypot(player.pos.x - world.santa.x, player.pos.z - world.santa.z) < 4.5) { santaCool = 25; toast('🎅 Santa Kermit: “Merry Christmas! Have a candy cane!” 🍬', 3500); music.sfx('pickup'); } } bursts?.update(dt); data.stats.playSeconds += dt; saveTimer += dt; if (saveTimer > 20) { saveTimer = 0; save(data); }
     if (!tour) {
     const fov = data.settings.fov + (player.sprinting && player.speed > 0 && !data.settings.reducedMotion ? 6 : 0); camera.fov += (fov - camera.fov) * Math.min(1, dt * 6); camera.updateProjectionMatrix();
     const pad = player.gamepad(); if (pad.a && !(window as any).__padA) { active?.press?.('Space'); active?.click?.(1); } (window as any).__padA = pad.a;
@@ -288,4 +299,4 @@ function title() {
   $('play').onclick = () => { titleSnow(false); music.init(); music.ctx?.resume(); if (device.isIOS) unlockIOSAudio(); if (mobile && !device.isIOS) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' } as FullscreenOptions).catch(() => {}); if (mobile && innerHeight > innerWidth) banner('Landscape gives the best view. Rotate your phone and turn off rotation lock.', 'rot'); if (device.isIOS && !device.isStandalone) setTimeout(() => banner('For full screen: tap Share, then Add to Home Screen.', 'a2hs'), 4000); overlay.classList.add('hidden'); if (pre) startScene(pre); else showMenu(false); };
 }
 if (renderer) title();
-(window as any).__oneshotd = { scenes, startScene: (id: string, tourMode = false) => startScene(scenes.find(s => s.id === id)!, { tour: tourMode }), startMinigame, state: () => ({ def, world, active, player, paused }) };
+(window as any).__oneshotd = { scenes, startScene: (id: string, tourMode = false) => startScene(scenes.find(s => s.id === id)!, { tour: tourMode }), startMinigame, state: () => ({ def, world, active, player, paused }), cast };

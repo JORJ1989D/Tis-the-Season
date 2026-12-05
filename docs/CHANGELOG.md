@@ -153,3 +153,9 @@ Each item below is implemented in the code. Many are small. Items 18 to 22 were 
 - 56 glowing inflatables in 8 designs (Santa, snowman, penguin, reindeer, tree, snow globe, gift stack, elf), lit hillsides on three sides (contour rows of lights, 46 light trees, a giant tree outline with star) that you can see but not climb.
 - Tour landmarks for Santa, garage, barn, inflatables and the hillside. Sky computed for Elkview, WV. 37,000+ bulbs on Medium before thinning.
 - Data: the generator adds the farm as scene 101 listed first; the 100 world displays are unchanged.
+
+## 0.9.0: choose your character, third person and drone view
+- Pick who you walk as: 100+ characters from Rudolph the Red-Nosed Reindeer (1964), The Christmas Toy, Emmet Otter's Jug-Band Christmas, The Muppet Christmas Carol and A Christmas Story, plus the Santa from the farm. Menu: Your character.
+- V key (or the eye button on phones) cycles first person (still the default), third person and drone view. The camera orbits with the look controls.
+- Characters have a walking, idle and jumping animation (swinging legs and arms, head turns, tail wag, wheels that spin, floating ghosts) and always stand on the map floor. Other characters wander each display (0 on Potato up to 24 on Supercomputer, max 6 on phones).
+- Characters are procedural low-poly tributes built from public descriptions, not copies of the original puppets or art.
