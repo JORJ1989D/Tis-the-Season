@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.15.3 - Renamed
+- The game is now called Tis the Season (title, home screen name, notifications and start screen).
+
 ## 0.15.2 - Unlock all
 - New Unlock all switch in Settings (Game section). It opens every character, effect and decoration even in Game mode, and it can be switched off again without losing progress.
 

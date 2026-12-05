@@ -71,7 +71,7 @@ addEventListener('resize', resize);
 renderer && (renderer.toneMapping = THREE.ACESFilmicToneMapping, renderer.toneMappingExposure = 1.05);
 
 let toastTimer = 0;
-function toast(s: string, ms = 1900) { toastEl.innerHTML = `<span class="tn"><i>🎄</i> OneShotD · now</span><span class="tm">${esc(s)}</span>`; toastEl.style.opacity = '1'; toastEl.classList.add('on'); clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { toastEl.style.opacity = '0'; toastEl.classList.remove('on'); }, ms); }
+function toast(s: string, ms = 1900) { toastEl.innerHTML = `<span class="tn"><i>🎄</i> Tis the Season · now</span><span class="tm">${esc(s)}</span>`; toastEl.style.opacity = '1'; toastEl.classList.add('on'); clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { toastEl.style.opacity = '0'; toastEl.classList.remove('on'); }, ms); }
 const sceneStars = (id: string) => Object.values(data.stars[id] ?? {}).reduce((a, b) => a + b, 0);
 const sceneDone = (s: SceneDef) => s.minigames.every(m => (data.stars[s.id]?.[m] ?? 0) > 0);
 const doneCount = () => scenes.filter(sceneDone).length;
@@ -381,7 +381,7 @@ for (const ev of ['orientationchange']) addEventListener(ev, () => setTimeout(re
 
 // ---- menu ----
 const EMOJI: Record<string, string> = { farm: '🚜', tree: '🎄', street: '🏘️', market: '🛍️', garden: '🌲', zoo: '🦌', drive: '🚗', tower: '🗼', village: '🏡', square: '⛲', water: '⛵', castle: '🏰' };
-const APP_VERSION = '0.15.2';
+const APP_VERSION = '0.15.3';
 type TabId = 'tours' | 'people' | 'shop' | 'awards' | 'settings';
 const tabScroll: Record<string, number> = {}; let currentTab: TabId = 'tours';
 const QDESC = (q: Quality) => { const c = QUALITY[q]; return `${c.label}: up to ${c.bulbCap.toLocaleString()} bulbs drawn, ${c.shadowMap ? 'shadows ' + c.shadowMap + 'px' : 'no shadows'}, ${c.bloom ? 'glow bloom' : 'no bloom'}, ${c.npcs} wandering characters, ${Math.round(c.pixelRatio * 100)}% resolution.`; };
@@ -398,7 +398,7 @@ function showMenu(resume: boolean) {
   const tabs: { id: TabId; label: string; icon: string }[] = [{ id: 'tours', label: 'Tours', icon: '🎄' }, { id: 'people', label: 'Characters', icon: '🎭' }, { id: 'shop', label: 'Shop', icon: '🍬' }, { id: 'awards', label: 'Awards', icon: '🏆' }, { id: 'settings', label: 'Settings', icon: '⚙️' }];
   const TITLE: Record<TabId, string> = { tours: 'Light Tours', people: 'Characters', shop: 'Candy Shop', awards: 'Awards', settings: 'Settings' };
   const lastScene = scenes.find(s => s.id === data.last); const curChar = CHARACTERS.find(c => c.id === S.avatar) ?? CHARACTERS[0];
-  menu.innerHTML = `<div class="nav" id="nav"><div class="status"><span>OneShotD</span><span class="grab"></span><span id="clock"></span></div><div class="inline" id="inlineTitle">${TITLE[currentTab]}</div><h1 id="bigTitle">${TITLE[currentTab]}</h1><div class="sub" id="summary"></div><div class="prog"><i id="progBar"></i></div></div>
+  menu.innerHTML = `<div class="nav" id="nav"><div class="status"><span>Tis the Season</span><span class="grab"></span><span id="clock"></span></div><div class="inline" id="inlineTitle">${TITLE[currentTab]}</div><h1 id="bigTitle">${TITLE[currentTab]}</h1><div class="sub" id="summary"></div><div class="prog"><i id="progBar"></i></div></div>
   <div class="wrap">
   <section class="tab" id="tab-tours" role="tabpanel">
    <div class="btnrow">${resume && def ? '<button id="resume">Resume</button><button class="sec" id="tourHere">Tour this display</button>' : ''}<button class="sec" id="rand">🎲 Random display</button></div>
@@ -563,7 +563,7 @@ function frame(now: number) {
     }
     chargeEl.firstElementChild && ((chargeEl.firstElementChild as HTMLElement).style.width = downAt ? `${Math.min(100, (performance.now() - downAt) / 7)}%` : '0');
   }
-  if (wantShot) { wantShot = false; photoQuestCheck(); { const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); haptic(15); } (composer ?? { render: () => renderer.render(world!.scene, camera) }).render(); canvas.toBlob(b => { if (!b) return; const file = new File([b], `oneshotd-${def!.id}.png`, { type: 'image/png' }); const nv = navigator as unknown as { canShare?: (d: unknown) => boolean; share?: (d: unknown) => Promise<void> }; if (mobile && nv.canShare?.({ files: [file] })) { void nv.share!({ files: [file], title: 'OneShotD' }).catch(() => {}); data.stats.photos++; checkAchievements(); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `oneshotd-${def!.id}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); data.stats.photos++; toast('📸 Photo saved'); checkAchievements(); }); }
+  if (wantShot) { wantShot = false; photoQuestCheck(); { const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); haptic(15); } (composer ?? { render: () => renderer.render(world!.scene, camera) }).render(); canvas.toBlob(b => { if (!b) return; const file = new File([b], `oneshotd-${def!.id}.png`, { type: 'image/png' }); const nv = navigator as unknown as { canShare?: (d: unknown) => boolean; share?: (d: unknown) => Promise<void> }; if (mobile && nv.canShare?.({ files: [file] })) { void nv.share!({ files: [file], title: 'Tis the Season' }).catch(() => {}); data.stats.photos++; checkAchievements(); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `oneshotd-${def!.id}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); data.stats.photos++; toast('📸 Photo saved'); checkAchievements(); }); }
   const finale = now < finaleUntil; const flash = data.settings.reducedMotion ? 0 : Math.sin(time * 8) * 0.3;
   world.lights.update(time, music.position(time), finale ? 1.5 + flash : 1 + (data.settings.look !== 'classic' && !data.settings.reducedMotion ? Math.sin(time * 0.8) * 0.05 : 0)); if (bloom) bloom.strength = finale ? QUALITY[quality].bloom * 1.5 : QUALITY[quality].bloom;
   const targets = active ? active.targetPositions() : tour || paused ? [] : objTargets;
@@ -591,7 +591,7 @@ function titleSnow(on: boolean) {
 function title() {
   titleSnow(true);
   overlay.classList.remove('hidden'); menu.classList.add('hidden'); const hash = location.hash.slice(1); const pre = scenes.find(s => s.id === hash) ?? (data.last ? undefined : scenes[0]);
-  overlayBox.innerHTML = `<div class="appico" aria-hidden="true">🎄</div><h1>OneShotD</h1><p>Christmas light tours · ${scenes.length} displays and ${CHARACTERS.length} characters</p><p style="font-size:14px">Best with headphones. Stylized recreations, not surveyed replicas.</p><button id="play">${pre ? 'Play: ' + esc(pre.name) : 'Continue'}</button><button class="sec" id="titleMenu">All displays and characters</button><div class="ver">Version ${APP_VERSION}</div>`; $('titleMenu').onclick = () => { titleSnow(false); music.init(); music.ctx?.resume(); overlay.classList.add('hidden'); showMenu(false); };
+  overlayBox.innerHTML = `<div class="appico" aria-hidden="true">🎄</div><h1>Tis the Season</h1><p>Christmas light tours · ${scenes.length} displays and ${CHARACTERS.length} characters</p><p style="font-size:14px">Best with headphones. Stylized recreations, not surveyed replicas.</p><button id="play">${pre ? 'Play: ' + esc(pre.name) : 'Continue'}</button><button class="sec" id="titleMenu">All displays and characters</button><div class="ver">Version ${APP_VERSION}</div>`; $('titleMenu').onclick = () => { titleSnow(false); music.init(); music.ctx?.resume(); overlay.classList.add('hidden'); showMenu(false); };
   $('play').onclick = () => { titleSnow(false); music.init(); music.ctx?.resume(); if (device.isIOS) unlockIOSAudio(); if (mobile && !device.isIOS) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' } as FullscreenOptions).catch(() => {}); if (mobile && innerHeight > innerWidth) banner('Landscape gives the best view. Rotate your phone and turn off rotation lock.', 'rot'); if (device.isIOS && !device.isStandalone) setTimeout(() => banner('For full screen: tap Share, then Add to Home Screen.', 'a2hs'), 4000); overlay.classList.add('hidden'); if (pre) startScene(pre); else showMenu(false); };
 }
 if (renderer) title();
