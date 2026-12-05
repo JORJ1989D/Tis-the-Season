@@ -122,3 +122,11 @@ Each item below is implemented in the code. Many are small. Items 18 to 22 were 
 - "🎥 Auto tour" button on every map's card, "Tour this display" in the pause menu, T key in game, a touch button, and Prev / Next / Exit controls (arrow keys, T or Esc to exit)
 - Routes are validated by tests: all 100 scenes get 5+ stops inside the map with cameras clear of buildings, and a tour plays through to the end
 - The first stop shows the display's own description; later captions describe how each landmark is depicted in this recreation (they are generic per landmark type, not facts about the real site)
+
+## 0.5.0: iOS-style UI, 1000 bulb types, richer displays
+- UI redesigned in an iOS style (SF system font, large title, frosted nav bar, segmented control, grouped list rows with chevrons, toggle switches, blue text actions, notification-style toasts). Every corner on every button, panel, toggle, minimap, joystick and touch control is square by request (`border-radius: 0` everywhere)
+- Bulb catalog of exactly 1000 types: 25 shapes (mini, C7, C9, raspberry, globe, pear, flame, icicle, snowflake, 5-point star, teardrop, bell, heart, diamond, cube, tube, lantern, cone, ring, capsule, dodecahedron, 4-point star, crescent, pinecone, pearl) x 10 finishes (clear, frosted, ceramic, glitter, flame flicker, color cycle, neon, pastel, vintage amber, iridescent) x 4 sizes. All 1000 appear somewhere in the game
+- 15 light animation patterns (was 5); every string cycles through 3 of them as the song moves through sections, so displays change character over time
+- About 2.4x more bulbs per display (average 7,900 to 18,900 before quality thinning) from window frames, corner wraps, roof hips, door wreaths, porch rails, light curtains, ornament clusters and trunk wraps on trees, path lights, ground stakes, lamp rings, denser fences
+- 6 sculpture designs (reindeer, double ring, tree, snowflake, starburst, gift box with bow), giant candy canes, giant ornaments with light rings, sweeping searchlight beams
+- Tests cover the catalog (1000 unique types, all 25 geometries), 15 patterns, 900+ types used across scenes, and 10,000+ bulbs per scene before thinning

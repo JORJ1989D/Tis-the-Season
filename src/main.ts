@@ -48,7 +48,7 @@ addEventListener('resize', resize);
 renderer && (renderer.toneMapping = THREE.ACESFilmicToneMapping, renderer.toneMappingExposure = 1.05);
 
 let toastTimer = 0;
-function toast(s: string, ms = 1900) { toastEl.textContent = s; toastEl.style.opacity = '1'; clearTimeout(toastTimer); toastTimer = window.setTimeout(() => (toastEl.style.opacity = '0'), ms); }
+function toast(s: string, ms = 1900) { toastEl.textContent = s; toastEl.style.opacity = '1'; toastEl.classList.add('on'); clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { toastEl.style.opacity = '0'; toastEl.classList.remove('on'); }, ms); }
 const sceneStars = (id: string) => Object.values(data.stars[id] ?? {}).reduce((a, b) => a + b, 0);
 const sceneDone = (s: SceneDef) => s.minigames.every(m => (data.stars[s.id]?.[m] ?? 0) > 0);
 const doneCount = () => scenes.filter(sceneDone).length;
@@ -59,7 +59,7 @@ function checkAchievements() { newlyUnlocked(data, scenes.length).forEach(a => t
 player.onStep = () => music.sfx('step');
 
 // ---- scene lifecycle ----
-function disposeWorld() { active?.dispose(); active = null; composer?.dispose(); composer = null; bloom = null; if (world) { world.dispose(); world.lights.mesh?.dispose(); } world = null; }
+function disposeWorld() { active?.dispose(); active = null; composer?.dispose(); composer = null; bloom = null; if (world) { world.dispose(); world.lights.dispose(); } world = null; }
 function startScene(s: SceneDef, opts: { tour?: boolean } = {}) {
   if (!renderer) return; music.init(); music.ctx?.resume();
   overlay.classList.remove('hidden'); overlayBox.innerHTML = `<h2>Loading ${esc(s.name)}…</h2><p>${esc(s.place)}</p>`; menu.classList.add('hidden');
@@ -119,7 +119,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyH') help();
   if (e.code === 'KeyP') showMenu(true);
 });
-function help() { overlay.classList.remove('hidden'); overlayBox.innerHTML = `<h2>Controls</h2><p>WASD / arrows move · Shift run · Space jump · Mouse look<br/>1–5 start minigame · 0 free roam · R restart minigame · T automated landmark tour (←/→ skip, T exits)<br/>Hold click to charge a snowball · F photo (saved as PNG) · M mute · F3 fps · P menu<br/>Gamepad: sticks move/look · A jump · B run · RT act<br/>Touch: left stick, drag right side to look, Jump/Act buttons</p><button id="closeHelp">Close</button>`; $('closeHelp').onclick = () => overlay.classList.add('hidden'); }
+function help() { overlay.classList.remove('hidden'); overlayBox.innerHTML = `<h2>Controls</h2><div class="sheet"><p>WASD / arrows move · Shift run · Space jump · Mouse look<br/>1–5 start minigame · 0 free roam · R restart minigame · T automated landmark tour (←/→ skip, T exits)<br/>Hold click to charge a snowball · F photo (saved as PNG) · M mute · F3 fps · P menu<br/>Gamepad: sticks move/look · A jump · B run · RT act<br/>Touch: left stick, drag right side to look, Jump/Act buttons</p></div><button id="closeHelp">Done</button>`; $('closeHelp').onclick = () => overlay.classList.add('hidden'); }
 document.addEventListener('pointerlockchange', () => { if (!player.locked && world && !paused && !isTouch) { endTour(false); showMenu(true); } });
 addEventListener('blur', () => { if (world && !paused && !isTouch) showMenu(true); });
 // touch controls
@@ -137,41 +137,49 @@ if (isTouch) {
 }
 
 // ---- menu ----
+const EMOJI: Record<string, string> = { tree: '🎄', street: '🏘️', market: '🛍️', garden: '🌲', zoo: '🦌', drive: '🚗', tower: '🗼', village: '🏡', square: '⛲', water: '⛵', castle: '🏰' };
 function showMenu(resume: boolean) {
   endTour(false); paused = true; downAt = 0; chargeEl.style.display = 'none'; hud.classList.add('hidden'); overlay.classList.add('hidden'); menu.classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock();
   const regions = ['All', ...Array.from(new Set(scenes.map(s => s.region)))]; let region = 'All', q = '', status = 'all', sort = 'tour';
-  const S = data.settings; const hue = { warm: '#ffb347', cool: '#6cc4ff', multi: '#ff6ec7' };
+  const S = data.settings; const hue = { warm: '#ff9f0a', cool: '#0a84ff', multi: '#bf5af2' };
   const sel = (opts: string[], cur: string) => opts.map(o => `<option ${o === cur ? 'selected' : ''}>${o}</option>`).join('');
-  menu.innerHTML = `<h1>🎄 OneShotD</h1><div class="sub" id="summary"></div><div class="prog"><i id="progBar"></i></div>
-  <div class="bar">${resume && def ? '<button id="resume">▶ Resume</button><button id="tourHere">🎥 Tour this display</button>' : ''}${data.last && scenes.find(s => s.id === data.last) ? '<button id="cont">⏭ Continue last tour</button>' : ''}<button id="rand">🎲 Random display</button>
-  <input id="q" placeholder="Search displays…" aria-label="Search displays"/><select id="reg" aria-label="Region">${sel(regions, region)}</select><select id="st" aria-label="Status">${sel(['all', 'incomplete', 'complete', 'favorites'], status)}</select><select id="so" aria-label="Sort">${sel(['tour', 'name', 'stars', 'country'], sort)}</select></div>
-  <div class="sub">WASD move · Shift run · Space jump · 1-5 minigames · 0 free roam · R retry · F photo · H help · M mute · P menu · T tour</div>
-  <div class="grid" id="grid" role="list"></div>
-  <h2>Settings</h2><div class="panel bar">
-   <label>Quality <select id="qual">${sel(['low', 'medium', 'high'], S.quality)}</select></label><label>Difficulty <select id="dif">${sel(['easy', 'normal', 'hard'], S.difficulty)}</select></label>
-   <label>🔊 <input id="vol" type="range" min="0" max="1" step="0.05" value="${S.volume}"/></label><label>Mouse <input id="sens" type="range" min="0.3" max="2.5" step="0.1" value="${S.sensitivity}"/></label><label>FOV <input id="fov" type="range" min="55" max="100" step="1" value="${S.fov}"/></label>
-   <label><input id="inv" type="checkbox" ${S.invertY ? 'checked' : ''}/> Invert Y</label><label><input id="rm" type="checkbox" ${S.reducedMotion ? 'checked' : ''}/> Reduced motion</label><label><input id="big" type="checkbox" ${S.bigText ? 'checked' : ''}/> Large text</label>
-   <label><input id="fps" type="checkbox" ${S.showFps ? 'checked' : ''}/> Show FPS</label><label><input id="ada" type="checkbox" ${S.adaptive ? 'checked' : ''}/> Auto-lower quality if slow</label></div>
-  <h2>Achievements</h2><div class="panel" id="ach"></div>
-  <h2>Stats and save</h2><div class="panel" id="stats"></div>
-  <div class="bar"><button id="exp">Copy save code</button><button id="imp">Import save code</button><button id="rst">Reset progress</button></div><textarea id="code" class="hidden" rows="3" style="width:100%"></textarea>`;
+  const sw = (id: string, label: string, on: boolean) => `<div class="row"><span class="lab">${label}</span><input class="ios" id="${id}" type="checkbox" ${on ? 'checked' : ''} aria-label="${label}"/></div>`;
+  const rowSel = (id: string, label: string, opts: string[], cur: string) => `<div class="row"><span class="lab">${label}</span><select id="${id}" aria-label="${label}">${sel(opts, cur)}</select></div>`;
+  const rowRange = (id: string, label: string, min: number, max: number, step: number, v: number) => `<div class="row"><span class="lab">${label}</span><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${v}" aria-label="${label}"/></div>`;
+  menu.innerHTML = `<div class="nav"><div class="status"><span>OneShotD</span><span id="clock"></span></div><h1>Light Tours</h1><div class="sub" id="summary"></div><div class="prog"><i id="progBar"></i></div></div>
+  <div class="wrap">
+  <div class="btnrow">${resume && def ? '<button id="resume">Resume</button><button class="sec" id="tourHere">Tour this display</button>' : ''}${data.last && scenes.find(s => s.id === data.last) ? '<button class="sec" id="cont">Continue last tour</button>' : ''}<button class="sec" id="rand">Random display</button></div>
+  <div class="search"><span style="color:var(--t3)">⌕</span><input id="q" placeholder="Search" aria-label="Search displays"/></div>
+  <div class="seg" id="seg">${['all', 'incomplete', 'complete', 'favorites'].map(s => `<button data-st="${s}" class="${s === 'all' ? 'on' : ''}">${s === 'incomplete' ? 'To do' : s === 'complete' ? 'Done' : s === 'favorites' ? 'Favorites' : 'All'}</button>`).join('')}</div>
+  <div class="group"><div class="row"><span class="lab">Region</span><select id="reg" aria-label="Region">${sel(regions, region)}</select></div><div class="row"><span class="lab">Sort by</span><select id="so" aria-label="Sort">${sel(['tour', 'name', 'stars', 'country'], sort)}</select></div></div>
+  <div class="hdr">Displays</div><div class="group" id="grid" role="list"></div>
+  <div class="hdr">Settings</div><div class="group">
+   ${rowSel('qual', 'Graphics quality', ['low', 'medium', 'high'], S.quality)}${rowSel('dif', 'Difficulty', ['easy', 'normal', 'hard'], S.difficulty)}
+   ${rowRange('vol', 'Volume', 0, 1, 0.05, S.volume)}${rowRange('sens', 'Mouse sensitivity', 0.3, 2.5, 0.1, S.sensitivity)}${rowRange('fov', 'Field of view', 55, 100, 1, S.fov)}
+   ${sw('inv', 'Invert Y', S.invertY)}${sw('rm', 'Reduce motion', S.reducedMotion)}${sw('big', 'Larger text', S.bigText)}${sw('fps', 'Show FPS', S.showFps)}${sw('ada', 'Auto-lower quality if slow', S.adaptive)}</div>
+  <div class="hdr">Controls</div><div class="group"><div class="row"><span class="rs" style="white-space:normal">WASD move · Shift run · Space jump · Mouse look · 1-5 minigames · 0 free roam · R retry · F photo · T automated tour · H help · M mute · P menu</span></div></div>
+  <div class="hdr">Achievements</div><div class="group" id="ach"></div>
+  <div class="hdr">Stats</div><div class="group" id="stats"></div>
+  <div class="hdr">Save data</div><div class="btnrow"><button class="sec" id="exp">Copy save code</button><button class="sec" id="imp">Import save code</button><button class="danger" id="rst">Reset progress</button></div><textarea id="code" class="hidden" rows="3"></textarea></div>`;
+  const clock = () => { const d = new Date(); $('clock').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }; clock();
   const grid = $('grid');
   const renderGrid = () => {
     let list = scenes.filter(s => (region === 'All' || s.region === region) && (s.name + ' ' + s.place + ' ' + s.country).toLowerCase().includes(q.toLowerCase()) && (status === 'all' || (status === 'complete' ? sceneDone(s) : status === 'incomplete' ? !sceneDone(s) : data.favorites.includes(s.id))));
     if (sort === 'name') list = [...list].sort((a, b) => a.name.localeCompare(b.name)); else if (sort === 'stars') list = [...list].sort((a, b) => sceneStars(b.id) - sceneStars(a.id)); else if (sort === 'country') list = [...list].sort((a, b) => a.country.localeCompare(b.country));
-    grid.innerHTML = list.map(s => `<div class="card" role="listitem" tabindex="0" data-id="${s.id}" style="--c:${hue[s.palette]}" title="${esc(s.description)}"><button class="fav" data-fav="${s.id}" aria-label="Favorite">${data.favorites.includes(s.id) ? '★' : '☆'}</button><b>${s.index}. ${esc(s.name)}</b><small>${esc(s.place)}, ${esc(s.country)} · ${s.archetype} · lvl ${s.difficulty}</small><br/><small>${'★'.repeat(Math.min(6, Math.ceil(sceneStars(s.id) / 2)))}${'☆'.repeat(Math.max(0, 6 - Math.ceil(sceneStars(s.id) / 2)))} ${sceneDone(s) ? '✔' : `${sceneStars(s.id)}/${s.minigames.length * 3}`} · 🎁 ${(data.giftsFound[s.id] ?? []).length}/20 ${data.goldenFound.includes(s.id) ? '🌟' : ''}</small><br/><small>${s.minigames.map(m => MINIGAME_INFO[m].title).join(' · ')}</small><br/><a href="${esc(s.reference)}" target="_blank" rel="noopener" style="color:#9fc5ff;font-size:11px">look up this display ↗</a><br/><button class="tourbtn" data-tour="${s.id}">🎥 Auto tour</button></div>`).join('') || '<div class="sub">No displays match.</div>';
-    grid.querySelectorAll<HTMLElement>('.card').forEach(c => { const go = () => startScene(scenes.find(s => s.id === c.dataset.id)!); c.onclick = go; c.onkeydown = e => { if (e.key === 'Enter') go(); }; });
+    grid.innerHTML = list.map(s => `<div class="row" role="listitem" tabindex="0" data-id="${s.id}" title="${esc(s.description)}"><div class="ico" style="background:${hue[s.palette]}">${EMOJI[s.archetype] ?? '🎄'}</div><div class="rt"><div class="rn">${s.index}. ${esc(s.name)}</div><div class="rs">${esc(s.place)}, ${esc(s.country)} · lvl ${s.difficulty}</div><div class="rs">${sceneDone(s) ? '✔ Complete · ' : ''}★ ${sceneStars(s.id)}/${s.minigames.length * 3} · 🎁 ${(data.giftsFound[s.id] ?? []).length}/20${data.goldenFound.includes(s.id) ? ' 🌟' : ''} · ${s.minigames.length} minigames</div></div><button class="tourbtn" data-tour="${s.id}">Tour</button><button class="fav" data-fav="${s.id}" aria-label="Favorite">${data.favorites.includes(s.id) ? '★' : '☆'}</button><span class="chev">›</span></div>`).join('') || '<div class="row"><span class="rs">No displays match.</span></div>';
+    grid.querySelectorAll<HTMLElement>('.row').forEach(c => { const go = () => startScene(scenes.find(s => s.id === c.dataset.id)!); c.onclick = go; c.onkeydown = e => { if (e.key === 'Enter') go(); }; });
     grid.querySelectorAll<HTMLElement>('.tourbtn').forEach(b => (b.onclick = e => { e.stopPropagation(); startScene(scenes.find(s => s.id === b.dataset.tour)!, { tour: true }); }));
     grid.querySelectorAll<HTMLElement>('.fav').forEach(b => (b.onclick = e => { e.stopPropagation(); const id = b.dataset.fav!; data.favorites = data.favorites.includes(id) ? data.favorites.filter(x => x !== id) : [...data.favorites, id]; save(data); renderGrid(); }));
     const regs = regions.slice(1).map(r => `${r} ${scenes.filter(s => s.region === r && sceneDone(s)).length}/${scenes.filter(s => s.region === r).length}`).join(' · ');
-    $('summary').textContent = `${scenes.length} displays · ★ ${totalStars(data)} · ${doneCount()}/${scenes.length} complete · ${regs}`; ($('progBar') as HTMLElement).style.width = `${doneCount() / scenes.length * 100}%`;
-    $('ach').innerHTML = ACHIEVEMENTS.map(a => `<div>${data.achievements.includes(a.id) ? '🏆' : '🔒'} <b>${a.name}</b> — ${a.desc}</div>`).join('');
-    $('stats').innerHTML = `Play time ${fmt(data.stats.playSeconds)} · Minigames won ${data.stats.minigamesWon} · Gifts ${data.stats.gifts} · Golden ${data.stats.golden} · Displays visited ${Object.keys(data.stats.visits).length}`;
+    $('summary').textContent = `${scenes.length} displays · ★ ${totalStars(data)} · ${doneCount()} complete · ${regs}`; ($('progBar') as HTMLElement).style.width = `${doneCount() / scenes.length * 100}%`;
+    $('ach').innerHTML = ACHIEVEMENTS.map(a => `<div class="row" style="cursor:default"><span class="ico" style="width:32px;height:32px;font-size:20px">${data.achievements.includes(a.id) ? '🏆' : '🔒'}</span><div class="rt"><div class="rn" style="font-size:16px">${a.name}</div><div class="rs">${a.desc}</div></div></div>`).join('');
+    $('stats').innerHTML = [['Play time', fmt(data.stats.playSeconds)], ['Minigames won', data.stats.minigamesWon], ['Gifts found', data.stats.gifts], ['Golden gifts', data.stats.golden], ['Displays visited', Object.keys(data.stats.visits).length]].map(([k, v]) => `<div class="row" style="cursor:default"><span class="lab">${k}</span><span class="val">${v}</span></div>`).join('');
   };
   renderGrid();
   const on = (id: string, ev: string, f: (e: Event) => void) => ($(id) as HTMLElement).addEventListener(ev, f);
   const v = (e: Event) => (e.target as HTMLInputElement).value; const ck = (e: Event) => (e.target as HTMLInputElement).checked; const sv = () => { save(data); applySettings(); };
-  on('q', 'input', e => { q = v(e); renderGrid(); }); on('reg', 'change', e => { region = v(e); renderGrid(); }); on('st', 'change', e => { status = v(e); renderGrid(); }); on('so', 'change', e => { sort = v(e); renderGrid(); });
+  on('q', 'input', e => { q = v(e); renderGrid(); }); on('reg', 'change', e => { region = v(e); renderGrid(); }); on('so', 'change', e => { sort = v(e); renderGrid(); });
+  menu.querySelectorAll<HTMLElement>('#seg button').forEach(b => (b.onclick = () => { status = b.dataset.st!; menu.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', x === b)); renderGrid(); }));
   on('qual', 'change', e => { S.quality = v(e) as Quality; sv(); }); on('dif', 'change', e => { S.difficulty = v(e) as 'easy'; sv(); }); on('vol', 'input', e => { S.volume = Number(v(e)); sv(); }); on('sens', 'input', e => { S.sensitivity = Number(v(e)); sv(); }); on('fov', 'input', e => { S.fov = Number(v(e)); sv(); });
   on('inv', 'change', e => { S.invertY = ck(e); sv(); }); on('rm', 'change', e => { S.reducedMotion = ck(e); sv(); }); on('big', 'change', e => { S.bigText = ck(e); sv(); }); on('fps', 'change', e => { S.showFps = ck(e); sv(); }); on('ada', 'change', e => { S.adaptive = ck(e); sv(); });
   document.getElementById('resume')?.addEventListener('click', () => { menu.classList.add('hidden'); hud.classList.remove('hidden'); paused = false; player.lock(); });
@@ -180,18 +188,18 @@ function showMenu(resume: boolean) {
   on('rand', 'click', () => startScene(scenes[Math.floor(Math.random() * scenes.length)]));
   const code = $<HTMLTextAreaElement>('code');
   on('exp', 'click', () => { code.classList.remove('hidden'); code.value = exportSave(data); code.select(); navigator.clipboard?.writeText(code.value).catch(() => {}); });
-  on('imp', 'click', () => { if (code.classList.contains('hidden') || !code.value.trim()) { code.classList.remove('hidden'); code.value = ''; code.placeholder = 'Paste a save code here, then click Import again'; return; } const d = importSave(code.value); if (d) { data = d; save(data); applySettings(); showMenu(resume); } else code.placeholder = 'That code is not valid.'; });
+  on('imp', 'click', () => { if (code.classList.contains('hidden') || !code.value.trim()) { code.classList.remove('hidden'); code.value = ''; code.placeholder = 'Paste a save code here, then tap Import again'; return; } const d = importSave(code.value); if (d) { data = d; save(data); applySettings(); showMenu(resume); } else code.placeholder = 'That code is not valid.'; });
   on('rst', 'click', () => { if (confirm('Reset ALL progress? This cannot be undone.')) { data = reset(); applySettings(); showMenu(false); } });
 }
 
 // ---- HUD helpers ----
 function drawMinimap(targets: THREE.Vector3[]) {
-  const W = 300, C = 150, scale = C / 60; mctx.clearRect(0, 0, W, W); mctx.save(); mctx.beginPath(); mctx.arc(C, C, C - 2, 0, 6.283); mctx.clip(); mctx.fillStyle = '#0b1a30'; mctx.fillRect(0, 0, W, W);
+  const W = 300, C = 150, scale = C / 60; mctx.clearRect(0, 0, W, W); mctx.save(); mctx.beginPath(); mctx.rect(2, 2, W - 4, W - 4); mctx.clip(); mctx.fillStyle = '#0b1a30'; mctx.fillRect(0, 0, W, W);
   const px = player.pos.x, pz = player.pos.z; const proj = (x: number, z: number) => { const dx = x - px, dz = z - pz; const d = Math.hypot(dx, dz); const rel = Math.atan2(dx, -dz) + player.yaw; return [C + Math.sin(rel) * d * scale, C - Math.cos(rel) * d * scale]; };
-  mctx.fillStyle = '#4a5a7a'; for (const o of world!.obstacles) { const [x, y] = proj(o.x, o.z); if (Math.abs(x - C) > 180 || Math.abs(y - C) > 180) continue; mctx.beginPath(); mctx.arc(x, y, Math.max(3, Math.max(o.hw, o.hd) * scale), 0, 6.283); mctx.fill(); }
+  mctx.fillStyle = '#4a5a7a'; for (const o of world!.obstacles) { const [x, y] = proj(o.x, o.z); if (Math.abs(x - C) > 180 || Math.abs(y - C) > 180) continue; const rr = Math.max(3, Math.max(o.hw, o.hd) * scale); mctx.fillRect(x - rr, y - rr, rr * 2, rr * 2); }
   mctx.fillStyle = '#ff7eb6'; world!.gifts.forEach(g => { if (!g.visible) return; const [x, y] = proj(g.position.x, g.position.z); mctx.fillRect(x - 3, y - 3, 6, 6); });
-  if (world!.golden.visible) { const [x, y] = proj(world!.golden.position.x, world!.golden.position.z); mctx.fillStyle = '#ffd700'; mctx.beginPath(); mctx.arc(x, y, 5, 0, 6.283); mctx.fill(); }
-  mctx.fillStyle = '#ffe14a'; targets.forEach(t => { let [x, y] = proj(t.x, t.z); const dx = x - C, dy = y - C, d = Math.hypot(dx, dy); if (d > C - 12) { x = C + dx / d * (C - 12); y = C + dy / d * (C - 12); } mctx.beginPath(); mctx.arc(x, y, 7, 0, 6.283); mctx.fill(); });
+  if (world!.golden.visible) { const [x, y] = proj(world!.golden.position.x, world!.golden.position.z); mctx.fillStyle = '#ffd700'; mctx.fillRect(x - 5, y - 5, 10, 10); }
+  mctx.fillStyle = '#0a84ff'; targets.forEach(t => { let [x, y] = proj(t.x, t.z); const dx = x - C, dy = y - C, d = Math.hypot(dx, dy); if (d > C - 12) { const k = (C - 12) / Math.max(Math.abs(dx), Math.abs(dy)); x = C + dx * k; y = C + dy * k; } mctx.fillRect(x - 7, y - 7, 14, 14); });
   mctx.fillStyle = '#fff'; mctx.beginPath(); mctx.moveTo(C, C - 10); mctx.lineTo(C + 7, C + 8); mctx.lineTo(C - 7, C + 8); mctx.closePath(); mctx.fill(); mctx.restore();
 }
 
@@ -200,7 +208,7 @@ let last = performance.now(), time = 0, fpsAcc = 0, fpsN = 0, slowFor = 0, saveT
 function frame(now: number) {
   requestAnimationFrame(frame); const rawDt = (now - last) / 1000; const dt = Math.min(0.05, rawDt); last = now;
   if (!renderer || !world || !def) return; time += dt; fpsAcc += rawDt; fpsN++;
-  if (fpsAcc > 0.5) { const fps = fpsN / fpsAcc; if (data.settings.showFps) fpsEl.textContent = `${fps.toFixed(0)} fps · ${world.lights.positions.length} lights · ${quality}`;
+  if (fpsAcc > 0.5) { const fps = fpsN / fpsAcc; if (data.settings.showFps) fpsEl.textContent = `${fps.toFixed(0)} fps · ${world.lights.count} lights · ${quality}`;
     if (!paused && data.settings.adaptive && fps < 28) slowFor += fpsAcc; else slowFor = 0;
     if (slowFor > 4 && quality !== 'low') { quality = quality === 'high' ? 'medium' : 'low'; data.settings.quality = quality; save(data); slowFor = 0; if (quality === 'low') { composer?.dispose(); composer = null; bloom = null; if (world) world.sun.castShadow = false; } resize(); toast(`Performance: quality lowered to ${quality}`); }
     fpsAcc = 0; fpsN = 0; }
@@ -243,7 +251,7 @@ function titleSnow(on: boolean) {
 function title() {
   titleSnow(true);
   overlay.classList.remove('hidden'); menu.classList.add('hidden'); const hash = location.hash.slice(1); const pre = scenes.find(s => s.id === hash);
-  overlayBox.innerHTML = `<h1 style="font-size:44px;margin:0">🎄 OneShotD</h1><p>Christmas light tours · ${scenes.length} displays inspired by the real world</p><p style="opacity:.7">Best with headphones. Stylized recreations, not surveyed replicas.</p><button class="big" id="play">${pre ? 'Play: ' + esc(pre.name) : 'Play'}</button>`;
+  overlayBox.innerHTML = `<h1>🎄 OneShotD</h1><p>Christmas light tours · ${scenes.length} displays inspired by the real world</p><p style="font-size:14px">Best with headphones. Stylized recreations, not surveyed replicas.</p><button id="play">${pre ? 'Play: ' + esc(pre.name) : 'Continue'}</button>`;
   $('play').onclick = () => { titleSnow(false); music.init(); music.ctx?.resume(); overlay.classList.add('hidden'); if (pre) startScene(pre); else showMenu(false); };
 }
 if (renderer) title();

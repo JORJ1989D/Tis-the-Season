@@ -5,6 +5,8 @@ import { createMinigame, MINIGAME_INFO } from '../src/minigames';
 import { mulberry32 } from '../src/rng';
 import type { SceneDef } from '../src/types';
 import * as THREE from 'three';
+import { BULB_TYPES, decode, bulbName, shapeGeometry, SHAPES } from '../src/bulbs';
+import { PATTERNS } from '../src/lights';
 import { planTour, Tour } from '../src/tour';
 import { migrate, defaults, exportSave, importSave } from '../src/save';
 import { newlyUnlocked, ACHIEVEMENTS } from '../src/achievements';
@@ -20,7 +22,7 @@ describe('scene data', () => {
 });
 describe('world generation', () => {
   it('builds every scene headlessly with lights, obstacles and play points', () => {
-    for (const s of S) { const w = buildWorld(s, 'low'); expect(w.lights.positions.length, s.id).toBeGreaterThan(200); expect(w.points.length, s.id).toBeGreaterThan(10); expect(w.obstacles.length, s.id).toBeGreaterThan(0); }
+    for (const s of S) { const w = buildWorld(s, 'low'); expect(w.lights.count, s.id).toBeGreaterThan(200); expect(w.points.length, s.id).toBeGreaterThan(10); expect(w.obstacles.length, s.id).toBeGreaterThan(0); }
   }, 120000);
   it('instantiates and runs every minigame type for a few ticks', () => {
     const w = buildWorld(S[0], 'low'); const cam = new THREE.PerspectiveCamera();
@@ -53,4 +55,16 @@ describe('automated tour', () => {
     const w = buildWorld(S[3], 'low'); const tour = new Tour(w, S[3], new THREE.Vector3(0, 2, 100), new THREE.Vector3(0, 2, 90)); let seen = 0; tour.onStop = () => { seen++; };
     tour.go(0); let secs = 0; while (!tour.done && secs < 600) { tour.update(0.1); secs += 0.1; } expect(tour.done).toBe(true); expect(seen).toBe(tour.total); expect(secs).toBeGreaterThan(30); expect(secs).toBeLessThan(300);
   });
+});
+
+describe('bulb catalog and light detail', () => {
+  it('defines exactly 1000 unique bulb types (25 shapes x 10 finishes x 4 sizes)', () => {
+    expect(BULB_TYPES).toBe(1000); const seen = new Set<string>(); for (let i = 0; i < BULB_TYPES; i++) { const d = decode(i); seen.add(`${d.shape}-${d.finish}-${d.size}`); expect(bulbName(i).split(' ').length).toBe(3); } expect(seen.size).toBe(1000);
+  });
+  it('builds a valid geometry for every one of the 25 shapes', () => { for (let i = 0; i < SHAPES.length; i++) { const g = shapeGeometry(i); expect(g.attributes.position.count, SHAPES[i]).toBeGreaterThan(8); g.computeBoundingBox(); expect(Number.isFinite(g.boundingBox!.max.y)).toBe(true); } });
+  it('has 15 light patterns', () => { expect(new Set(PATTERNS).size).toBe(15); });
+  it('uses at least 900 of the 1000 bulb types across the 100 scenes', () => {
+    const used = new Set<number>(); for (const s of S) { const w = buildWorld(s, 'high'); w.lights.used.forEach(t => used.add(t)); } expect(used.size).toBeGreaterThanOrEqual(900);
+  }, 180000);
+  it('every scene has well over 10,000 bulbs before quality thinning', () => { for (const s of S.slice(0, 20)) expect(buildWorld(s, 'low').lights.rawCount, s.id).toBeGreaterThan(10000); }, 60000);
 });

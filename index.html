@@ -2,70 +2,109 @@
 <html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <title>OneShotD – Christmas Lights Tours</title>
 <meta name="description" content="Tour 100 Christmas light displays inspired by the real world, with minigames, collectibles and light shows."/>
-<meta property="og:title" content="OneShotD – Christmas Lights Tours"/><meta property="og:description" content="100 open-area holiday light displays with minigames."/><meta name="theme-color" content="#050912"/>
+<meta property="og:title" content="OneShotD – Christmas Lights Tours"/><meta property="og:description" content="100 open-area holiday light displays with minigames."/><meta name="theme-color" content="#000000"/>
 <link rel="icon" href="./icon.svg" type="image/svg+xml"/><link rel="manifest" href="./manifest.webmanifest"/>
 <style>
-html,body{margin:0;height:100%;background:#050912;color:#fff;font-family:system-ui,sans-serif;overflow:hidden;touch-action:none}
+:root{--bg:#000;--g1:#1c1c1e;--g2:#2c2c2e;--sep:#38383a;--blue:#0a84ff;--green:#30d158;--red:#ff453a;--orange:#ff9f0a;--t2:#ebebf599;--t3:#ebebf54d;--blur:saturate(180%) blur(20px);--font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",system-ui,sans-serif}
+*{border-radius:0!important;box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:#fff;font-family:var(--font);overflow:hidden;touch-action:none;-webkit-font-smoothing:antialiased}
 canvas#c{display:block;width:100%;height:100%}
+button,input,select,textarea{font-family:var(--font);font-size:17px;color:#fff}
+button{background:var(--blue);border:0;padding:11px 18px;cursor:pointer;font-weight:600;letter-spacing:-.01em}
+button:active{opacity:.6}
+button.sec{background:var(--g2);color:var(--blue)}
+button.txt{background:none;color:var(--blue);padding:4px 8px;font-weight:500}
+button.danger{background:var(--g2);color:var(--red)}
+.hidden{display:none!important}
+/* ---------- HUD ---------- */
 #hud{position:fixed;inset:0;pointer-events:none}
-#hud .top,#hud .goal{position:absolute;top:12px;font-size:14px;text-shadow:0 1px 3px #000;padding:8px 12px;border-radius:12px;background:linear-gradient(180deg,#0c1a3acc,#07102699);border:1px solid #ffffff22;backdrop-filter:blur(6px);box-shadow:0 4px 18px #0008}
-#hud .top{left:16px;max-width:52vw}
-#hud .goal{right:16px;text-align:right;max-width:38vw}
+#vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 60%,#00000077 100%)}
+#hud .top,#hud .goal,#hud .hint{position:absolute;background:#1c1c1eb8;backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:.5px solid #ffffff1f;font-size:13px;line-height:1.35;padding:9px 13px}
+#hud .top{top:calc(env(safe-area-inset-top) + 10px);left:12px;max-width:52vw}
+#hud .goal{top:calc(env(safe-area-inset-top) + 10px);right:12px;max-width:38vw;text-align:right;font-weight:600}
+#hud .hint{top:calc(env(safe-area-inset-top) + 64px);right:12px;max-width:34vw;text-align:right;font-size:12px;color:var(--t2);font-weight:400}
 #hud .goal:empty,#hud .hint:empty{display:none}
-#tbar{position:absolute;top:0;right:16px;height:4px;width:0;background:linear-gradient(90deg,#ffd36b,#ff7a59);border-radius:0 0 4px 4px;transition:width .2s linear}
-#vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 55%,#02061088 100%);pointer-events:none}
-#hud .hint{position:absolute;top:auto;right:16px;text-align:right;font-size:12px;opacity:.85;max-width:34vw;text-shadow:0 1px 4px #000;margin-top:62px;padding:4px 10px;border-radius:8px;background:#07102688}
-#hud .toast{position:absolute;bottom:14%;left:50%;transform:translateX(-50%);font-size:22px;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .4s;text-align:center;max-width:80vw;padding:10px 22px;border-radius:999px;background:linear-gradient(90deg,#0c1a3add,#2a0f2add);border:1px solid #ffd36b66;box-shadow:0 6px 28px #000a,0 0 24px #ffb34755}
-body.big #hud .toast{font-size:30px} body.big #hud .top,body.big #hud .goal{font-size:18px}
-#hud .cross{position:absolute;top:50%;left:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff8}
-#hud .charge{position:absolute;top:56%;left:50%;width:80px;height:6px;margin-left:-40px;background:#fff3;border-radius:3px;display:none}
-#hud .charge i{display:block;height:100%;width:0;background:#ffd36b;border-radius:3px}
-#minimap{position:absolute;bottom:16px;left:16px;width:150px;height:150px;border-radius:50%;border:2px solid #ffffff55;background:#0008}
+#tbar{position:absolute;top:0;left:0;height:3px;width:0;background:var(--orange);transition:width .2s linear}
+#hud .toast{position:absolute;top:calc(env(safe-area-inset-top) + 64px);left:50%;transform:translateX(-50%) translateY(-8px);font-size:15px;font-weight:600;opacity:0;transition:opacity .25s,transform .25s;text-align:center;max-width:86vw;padding:12px 18px;background:#2c2c2ee6;backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:.5px solid #ffffff2b;box-shadow:0 10px 30px #0008}
+#hud .toast.on{transform:translateX(-50%)}
+body.big #hud .toast{font-size:20px}body.big #hud .top,body.big #hud .goal{font-size:17px}
+#hud .cross{position:absolute;top:50%;left:50%;width:6px;height:6px;margin:-3px;background:#ffffffcc;box-shadow:0 0 0 1px #0006}
+#hud .charge{position:absolute;top:56%;left:50%;width:90px;height:5px;margin-left:-45px;background:#ffffff33;display:none}
+#hud .charge i{display:block;height:100%;width:0;background:var(--orange)}
+#minimap{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 14px);left:14px;width:150px;height:150px;border:.5px solid #ffffff40;background:#000a;box-shadow:0 6px 20px #0009}
 #arrow{position:absolute;top:96px;left:50%;margin-left:-20px;width:40px;height:40px;opacity:0;transition:opacity .2s}
-#dist{position:absolute;top:140px;left:50%;transform:translateX(-50%);font-size:13px;text-shadow:0 1px 4px #000}
-#beat{position:absolute;bottom:26%;left:50%;width:90px;height:90px;margin-left:-45px;border:3px solid #ffd36b;border-radius:50%;display:none}
-#fps{position:absolute;bottom:8px;right:10px;font-size:11px;opacity:.6}
-#stick{position:fixed;bottom:24px;left:24px;width:120px;height:120px;border-radius:50%;background:#fff2;display:none;pointer-events:auto;touch-action:none}
-#stick i{position:absolute;width:50px;height:50px;border-radius:50%;background:#fff5;left:35px;top:35px}
-.tbtn{position:fixed;right:20px;width:64px;height:64px;border-radius:50%;background:#fff3;display:none;align-items:center;justify-content:center;pointer-events:auto;font-size:13px;touch-action:none}
+#dist{position:absolute;top:140px;left:50%;transform:translateX(-50%);font-size:13px;font-weight:600;text-shadow:0 1px 4px #000}
+#beat{position:absolute;bottom:26%;left:50%;width:90px;height:90px;margin-left:-45px;border:3px solid var(--orange);display:none}
+#fps{position:absolute;bottom:8px;right:10px;font-size:11px;color:var(--t2);font-variant-numeric:tabular-nums}
+#stick{position:fixed;bottom:24px;left:24px;width:120px;height:120px;background:#ffffff22;border:.5px solid #ffffff44;display:none;pointer-events:auto;touch-action:none}
+#stick i{position:absolute;width:50px;height:50px;background:#ffffff66;left:35px;top:35px}
+.tbtn{position:fixed;right:20px;width:64px;height:64px;background:#1c1c1ecc;backdrop-filter:var(--blur);border:.5px solid #ffffff44;display:none;align-items:center;justify-content:center;pointer-events:auto;font-size:14px;font-weight:600;touch-action:none}
 body.touch #stick{display:block} body.touch .tbtn{display:flex}
-#menu,#overlay{position:fixed;inset:0;background:radial-gradient(circle at 50% 30%,#13213f,#050912);overflow:auto;padding:24px;box-sizing:border-box}
-#overlay{background:#050912ee;display:flex;align-items:center;justify-content:center;text-align:center;z-index:5}
-#overlay .box{max-width:560px;line-height:1.5}
-#menu h1{margin:0 0 4px;font-size:38px;letter-spacing:1px;background:linear-gradient(90deg,#ff6b6b,#ffd36b,#7dffa6,#6cc4ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+/* ---------- iOS-style screens ---------- */
+#menu,#overlay{position:fixed;inset:0;overflow:auto;-webkit-overflow-scrolling:touch}
+#menu{background:#000;padding:0 0 40px}
+#menu .nav{position:sticky;top:0;z-index:3;background:#000000cc;backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border-bottom:.5px solid var(--sep);padding:calc(env(safe-area-inset-top) + 10px) 20px 8px}
+#menu .status{display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:4px}
+#menu h1{margin:2px 0 4px;font-size:34px;font-weight:700;letter-spacing:-.02em}
+#menu .sub{color:var(--t2);font-size:13px;margin-bottom:8px}
+#menu .prog{height:4px;background:var(--g2);margin:6px 0 4px}#menu .prog i{display:block;height:100%;background:var(--green);width:0}
+#menu .wrap{max-width:900px;margin:0 auto;padding:0 16px}
+#menu .search{display:flex;align-items:center;background:#7676803d;padding:0 10px;margin:10px 0}
+#menu .search input{flex:1;background:none;border:0;padding:9px 6px;outline:none;font-size:17px}
+#menu .search input::placeholder{color:var(--t3)}
+.seg{display:flex;background:#7676803d;padding:2px;margin:8px 0}
+.seg button{flex:1;background:none;color:#fff;padding:7px 4px;font-size:13px;font-weight:500}
+.seg button.on{background:#636366;font-weight:600}
+.hdr{font-size:13px;text-transform:uppercase;color:var(--t2);letter-spacing:.02em;margin:22px 16px 6px}
+.group{background:var(--g1)}
+.row{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:.5px solid var(--sep);min-height:52px;cursor:pointer;position:relative}
+.row:last-child{border-bottom:0}
+.row:focus,.row:hover{background:var(--g2);outline:none}
+.row .ico{width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-size:24px;flex:none}
+.row .rt{flex:1;min-width:0}
+.row .rn{font-size:17px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .rs{font-size:13px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .chev{color:var(--t3);font-size:22px;font-weight:300}
+.row .lab{flex:1;font-size:17px}
+.row .val{color:var(--t2)}
+.row select{background:none;border:0;color:var(--blue);font-size:17px;text-align:right;outline:none}
+.row input[type=range]{width:46%;accent-color:var(--blue)}
+.row .fav{background:none;color:var(--orange);padding:4px;font-size:20px}
+.row button.txt{font-size:15px}
+input.ios{appearance:none;-webkit-appearance:none;width:51px;height:31px;background:#39393d;position:relative;border:0;padding:0;cursor:pointer;flex:none;transition:background .2s}
+input.ios::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;background:#fff;box-shadow:0 2px 4px #0006;transition:transform .2s}
+input.ios:checked{background:var(--green)}input.ios:checked::after{transform:translateX(20px)}
+#menu .tabs{position:fixed;bottom:0;left:0;right:0;display:none}
+#menu .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+#menu .tourbtn{color:var(--blue);background:none;padding:6px 8px;font-size:15px;font-weight:500}
+#menu textarea{width:100%;background:var(--g1);border:.5px solid var(--sep);padding:10px;font-size:14px}
+#menu a{color:var(--blue)}
 #snow{position:fixed;inset:0;pointer-events:none;z-index:6}
-#overlay h1{background:linear-gradient(90deg,#ff6b6b,#ffd36b,#7dffa6,#6cc4ff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 18px #ffb34788)}
-#menu h2{margin:20px 0 6px;font-size:18px}
-#menu .sub{opacity:.75;margin-bottom:12px;font-size:14px}
-#menu .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
-#menu input,#menu select,#menu button,#overlay button,#menu textarea{background:#1b2a4a;color:#fff;border:1px solid #38507f;border-radius:6px;padding:6px 10px;font-size:14px}
-#menu button,#overlay button{cursor:pointer} #overlay button.big{font-size:20px;padding:12px 28px;background:#a3202f;border-color:#ff8794}
-#menu .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
-#menu .card{background:linear-gradient(135deg,color-mix(in srgb,var(--c) 22%,#0d1830),#0b1428 70%);border:1px solid #2a3d66;border-radius:12px;padding:12px;cursor:pointer;border-left:6px solid var(--c);transition:transform .15s,box-shadow .15s}
-#menu .card:hover,#menu .card:focus{border-color:#ffd36b;outline:none;transform:translateY(-3px);box-shadow:0 8px 24px #000a,0 0 18px color-mix(in srgb,var(--c) 40%,transparent)}
-#menu .card b{display:block}#menu .card small{opacity:.75}
-#menu .prog{height:8px;background:#fff2;border-radius:4px;margin:6px 0 12px}#menu .prog i{display:block;height:100%;background:#ffd36b;border-radius:4px}
-#menu .fav{float:right;background:none;border:none;padding:0;font-size:16px}
-#menu .panel{background:#0d1730;border:1px solid #2a3d66;border-radius:8px;padding:12px;margin-bottom:10px;font-size:14px}
+#overlay{background:#000000f0;display:flex;align-items:center;justify-content:center;text-align:center;z-index:5;padding:24px}
+#overlay .box{max-width:520px;width:100%;line-height:1.45}
+#overlay h1{font-size:44px;font-weight:700;letter-spacing:-.03em;margin:0 0 6px}
+#overlay h2{font-size:28px;margin:0 0 10px}
+#overlay p{color:var(--t2);font-size:17px;margin:8px 0}
+#overlay button{width:100%;margin-top:14px;padding:15px;font-size:17px}
+#overlay .sheet{background:var(--g1);border:.5px solid var(--sep);padding:18px;text-align:left}
+/* ---------- tour ---------- */
 #tourui{position:fixed;inset:0;pointer-events:none;z-index:4}
 #tourui .bar{position:absolute;left:0;right:0;height:9vh;background:#000}
 #tourui .bar.top{top:0}#tourui .bar.bot{bottom:0}
-#tourui .cap{position:absolute;left:50%;bottom:11vh;transform:translateX(-50%);width:min(760px,88vw);text-align:center;text-shadow:0 2px 10px #000;padding:14px 20px;border-radius:14px;background:linear-gradient(180deg,#07102699,#071026dd);border:1px solid #ffd36b44;backdrop-filter:blur(6px);animation:capin .9s ease}
-#tourui .tp{font-size:12px;letter-spacing:2px;opacity:.7;text-transform:uppercase}
-#tourui .tt{font-size:26px;font-weight:700;margin:2px 0;background:linear-gradient(90deg,#ffd36b,#ff9fb0);-webkit-background-clip:text;background-clip:text;color:transparent}
-#tourui .tx{font-size:15px;opacity:.92}
-#tourui .tb{position:absolute;top:calc(9vh + 10px);right:16px;display:flex;gap:6px;pointer-events:auto}
-#tourui .tb button{background:#0c1a3acc;color:#fff;border:1px solid #ffffff33;border-radius:8px;padding:6px 12px;font-size:14px;cursor:pointer}
+#tourui .cap{position:absolute;left:50%;bottom:11vh;transform:translateX(-50%);width:min(720px,90vw);text-align:left;padding:14px 18px;background:#1c1c1ed9;backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:.5px solid #ffffff2b;animation:capin .7s ease}
+#tourui .tp{font-size:12px;letter-spacing:.06em;color:var(--blue);text-transform:uppercase;font-weight:600}
+#tourui .tt{font-size:24px;font-weight:700;margin:2px 0;letter-spacing:-.02em}
+#tourui .tx{font-size:15px;color:var(--t2)}
+#tourui .tb{position:absolute;top:calc(9vh + 10px);right:14px;display:flex;gap:1px;pointer-events:auto}
+#tourui .tb button{background:#1c1c1ed9;padding:9px 14px;font-size:15px;color:var(--blue);font-weight:500;border:.5px solid #ffffff22}
 @keyframes capin{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
-#menu .tourbtn{margin-top:6px;background:#2b1b3d;border:1px solid #ff9fb0;border-radius:6px;padding:4px 8px;font-size:12px;color:#fff;cursor:pointer}
-.hidden{display:none!important}
 </style></head><body>
 <canvas id="c"></canvas>
 <div id="hud" class="hidden"><div id="vig"></div><div id="tbar"></div><div class="top" id="top"></div><div class="goal" id="goal"></div><div class="hint" id="hint"></div><div class="cross"></div><div class="charge" id="charge"><i></i></div>
-<svg id="arrow" viewBox="0 0 40 40"><path d="M20 4 34 34 20 27 6 34z" fill="#ffd36b" stroke="#000" stroke-width="1.5"/></svg><div id="dist"></div><div id="beat"></div>
+<svg id="arrow" viewBox="0 0 40 40"><path d="M20 4 34 34 20 27 6 34z" fill="#0a84ff" stroke="#fff" stroke-width="1.5"/></svg><div id="dist"></div><div id="beat"></div>
 <canvas id="minimap" width="300" height="300"></canvas><div class="toast" id="toast"></div><div id="fps"></div>
 <div id="stick"><i></i></div><div class="tbtn" id="tJump" style="bottom:110px">Jump</div><div class="tbtn" id="tAct" style="bottom:30px">Act</div><div class="tbtn" id="tTour" style="top:104px;right:12px;width:44px;height:44px;bottom:auto">🎥</div><div class="tbtn" id="tMenu" style="top:50px;right:12px;width:44px;height:44px;bottom:auto">☰</div></div>
-<div id="tourui" class="hidden"><div class="bar top"></div><div class="bar bot"></div><div class="cap"><div class="tp" id="tourProg"></div><div class="tt" id="tourTitle"></div><div class="tx" id="tourText"></div></div><div class="tb"><button id="tourPrev" title="Previous stop (←)">⏮</button><button id="tourNext" title="Next stop (→)">⏭</button><button id="tourExit" title="Exit tour (T or Esc)">✕ Exit tour</button></div></div>
+<div id="tourui" class="hidden"><div class="bar top"></div><div class="bar bot"></div><div class="cap"><div class="tp" id="tourProg"></div><div class="tt" id="tourTitle"></div><div class="tx" id="tourText"></div></div><div class="tb"><button id="tourPrev" title="Previous stop (←)">‹ Back</button><button id="tourNext" title="Next stop (→)">Next ›</button><button id="tourExit" title="Exit tour (T or Esc)">Done</button></div></div>
 <div id="menu"></div><canvas id="snow" class="hidden"></canvas>
 <div id="overlay" class="hidden"><div class="box" id="overlayBox"></div></div>
 <script type="module" src="/src/main.ts"></script>
