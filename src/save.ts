@@ -1,8 +1,21 @@
 const KEY = 'oneshotd-save-v1';
-export interface SaveData { stars: Record<string, Record<string, number>>; settings: { quality: 'low' | 'medium' | 'high'; volume: number } }
-export function load(): SaveData {
-  try { const r = localStorage.getItem(KEY); if (r) return { stars: {}, settings: { quality: 'medium', volume: 0.5 }, ...JSON.parse(r) }; } catch { /* ignore */ }
-  return { stars: {}, settings: { quality: 'medium', volume: 0.5 } };
+export type Quality = 'low' | 'medium' | 'high';
+export interface Settings { quality: Quality; volume: number; sensitivity: number; fov: number; invertY: boolean; difficulty: 'easy' | 'normal' | 'hard'; reducedMotion: boolean; showFps: boolean; adaptive: boolean; bigText: boolean }
+export interface Stats { playSeconds: number; gifts: number; golden: number; minigamesWon: number; throws: number; photos: number; visits: Record<string, number> }
+export interface SaveData { stars: Record<string, Record<string, number>>; best: Record<string, number>; giftsFound: Record<string, number[]>; goldenFound: string[]; achievements: string[]; favorites: string[]; last: string | null; tutorialDone: boolean; stats: Stats; settings: Settings }
+
+export const defaults = (): SaveData => ({ stars: {}, best: {}, giftsFound: {}, goldenFound: [], achievements: [], favorites: [], last: null, tutorialDone: false,
+  stats: { playSeconds: 0, gifts: 0, golden: 0, minigamesWon: 0, throws: 0, photos: 0, visits: {} },
+  settings: { quality: 'medium', volume: 0.5, sensitivity: 1, fov: 70, invertY: false, difficulty: 'normal', reducedMotion: false, showFps: false, adaptive: true, bigText: false } });
+
+/** Merge unknown stored data over defaults so old saves keep working as fields are added. */
+export function migrate(raw: unknown): SaveData {
+  const d = defaults(); if (!raw || typeof raw !== 'object') return d; const r = raw as Partial<SaveData>;
+  return { ...d, ...r, stats: { ...d.stats, ...(r.stats ?? {}) }, settings: { ...d.settings, ...(r.settings ?? {}) } };
 }
+export function load(): SaveData { try { const r = localStorage.getItem(KEY); return r ? migrate(JSON.parse(r)) : defaults(); } catch { return defaults(); } }
 export function save(d: SaveData) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* ignore */ } }
+export function reset(): SaveData { try { localStorage.removeItem(KEY); } catch { /* ignore */ } return defaults(); }
+export const exportSave = (d: SaveData) => btoa(unescape(encodeURIComponent(JSON.stringify(d))));
+export function importSave(text: string): SaveData | null { try { return migrate(JSON.parse(decodeURIComponent(escape(atob(text.trim()))))); } catch { return null; } }
 export function totalStars(d: SaveData) { return Object.values(d.stars).reduce((a, s) => a + Object.values(s).reduce((x, y) => x + y, 0), 0); }

@@ -117,6 +117,11 @@ const scenes = rows.map((r, i) => {
     basis: 'inspired-by', verified: false,
     sourceNote: 'Stylized recreation from public descriptions of the display; layout is not surveyed.',
     seed: 1000 + i * 7919,
+    description: `${note}. A stylized ${archetype} recreation inspired by ${name} in ${place}.`,
+    reference: 'https://en.wikipedia.org/w/index.php?search=' + encodeURIComponent(name + ' ' + place),
+    carol: ['jingle-bells', 'we-wish', 'deck-the-halls'][i % 3],
+    bpm: 108 + (i * 7) % 40,
+    difficulty: 1 + Math.floor(i / 20),
     minigames: []
   };
 });

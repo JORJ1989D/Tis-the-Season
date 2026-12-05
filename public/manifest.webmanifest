@@ -1,0 +1,1 @@
+{ "name": "OneShotD Christmas Light Tours", "short_name": "OneShotD", "start_url": ".", "display": "fullscreen", "background_color": "#050912", "theme_color": "#050912", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

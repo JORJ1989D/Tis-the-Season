@@ -1,29 +1,54 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <title>OneShotD – Christmas Lights Tours</title>
+<meta name="description" content="Tour 100 Christmas light displays inspired by the real world, with minigames, collectibles and light shows."/>
+<meta property="og:title" content="OneShotD – Christmas Lights Tours"/><meta property="og:description" content="100 open-area holiday light displays with minigames."/><meta name="theme-color" content="#050912"/>
+<link rel="icon" href="./icon.svg" type="image/svg+xml"/><link rel="manifest" href="./manifest.webmanifest"/>
 <style>
-html,body{margin:0;height:100%;background:#050912;color:#fff;font-family:system-ui,sans-serif;overflow:hidden}
-canvas{display:block;width:100%;height:100%}
+html,body{margin:0;height:100%;background:#050912;color:#fff;font-family:system-ui,sans-serif;overflow:hidden;touch-action:none}
+canvas#c{display:block;width:100%;height:100%}
 #hud{position:fixed;inset:0;pointer-events:none}
-#hud .top{position:absolute;top:12px;left:16px;font-size:14px;text-shadow:0 1px 4px #000}
+#hud .top{position:absolute;top:12px;left:16px;font-size:14px;text-shadow:0 1px 4px #000;max-width:55vw}
 #hud .goal{position:absolute;top:12px;right:16px;text-align:right;font-size:14px;text-shadow:0 1px 4px #000;max-width:40vw}
-#hud .toast{position:absolute;bottom:14%;left:50%;transform:translateX(-50%);font-size:22px;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .4s}
+#hud .hint{position:absolute;top:64px;right:16px;text-align:right;font-size:12px;opacity:.75;max-width:34vw;text-shadow:0 1px 4px #000}
+#hud .toast{position:absolute;bottom:14%;left:50%;transform:translateX(-50%);font-size:22px;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .4s;text-align:center;max-width:80vw}
+body.big #hud .toast{font-size:30px} body.big #hud .top,body.big #hud .goal{font-size:18px}
 #hud .cross{position:absolute;top:50%;left:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff8}
-#menu{position:fixed;inset:0;background:radial-gradient(circle at 50% 30%,#13213f,#050912);overflow:auto;padding:24px;box-sizing:border-box}
+#hud .charge{position:absolute;top:56%;left:50%;width:80px;height:6px;margin-left:-40px;background:#fff3;border-radius:3px;display:none}
+#hud .charge i{display:block;height:100%;width:0;background:#ffd36b;border-radius:3px}
+#minimap{position:absolute;bottom:16px;left:16px;width:150px;height:150px;border-radius:50%;border:2px solid #ffffff55;background:#0008}
+#arrow{position:absolute;top:96px;left:50%;margin-left:-20px;width:40px;height:40px;opacity:0;transition:opacity .2s}
+#dist{position:absolute;top:140px;left:50%;transform:translateX(-50%);font-size:13px;text-shadow:0 1px 4px #000}
+#beat{position:absolute;bottom:26%;left:50%;width:90px;height:90px;margin-left:-45px;border:3px solid #ffd36b;border-radius:50%;display:none}
+#fps{position:absolute;bottom:8px;right:10px;font-size:11px;opacity:.6}
+#stick{position:fixed;bottom:24px;left:24px;width:120px;height:120px;border-radius:50%;background:#fff2;display:none;pointer-events:auto;touch-action:none}
+#stick i{position:absolute;width:50px;height:50px;border-radius:50%;background:#fff5;left:35px;top:35px}
+.tbtn{position:fixed;right:20px;width:64px;height:64px;border-radius:50%;background:#fff3;display:none;align-items:center;justify-content:center;pointer-events:auto;font-size:13px;touch-action:none}
+body.touch #stick{display:block} body.touch .tbtn{display:flex}
+#menu,#overlay{position:fixed;inset:0;background:radial-gradient(circle at 50% 30%,#13213f,#050912);overflow:auto;padding:24px;box-sizing:border-box}
+#overlay{background:#050912ee;display:flex;align-items:center;justify-content:center;text-align:center;z-index:5}
+#overlay .box{max-width:560px;line-height:1.5}
 #menu h1{margin:0 0 4px;font-size:34px;letter-spacing:1px}
-#menu .sub{opacity:.7;margin-bottom:16px}
-#menu .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
-#menu input,#menu select,#menu button{background:#1b2a4a;color:#fff;border:1px solid #38507f;border-radius:6px;padding:6px 10px;font-size:14px}
-#menu button{cursor:pointer}
-#menu .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
-#menu .card{background:#101b33;border:1px solid #2a3d66;border-radius:8px;padding:10px;cursor:pointer}
-#menu .card:hover{border-color:#ffd36b}
-#menu .card b{display:block}
-#menu .card small{opacity:.7}
+#menu h2{margin:20px 0 6px;font-size:18px}
+#menu .sub{opacity:.75;margin-bottom:12px;font-size:14px}
+#menu .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+#menu input,#menu select,#menu button,#overlay button,#menu textarea{background:#1b2a4a;color:#fff;border:1px solid #38507f;border-radius:6px;padding:6px 10px;font-size:14px}
+#menu button,#overlay button{cursor:pointer} #overlay button.big{font-size:20px;padding:12px 28px;background:#a3202f;border-color:#ff8794}
+#menu .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+#menu .card{background:#101b33;border:1px solid #2a3d66;border-radius:8px;padding:10px;cursor:pointer;border-left:6px solid var(--c)}
+#menu .card:hover,#menu .card:focus{border-color:#ffd36b;outline:none}
+#menu .card b{display:block}#menu .card small{opacity:.75}
+#menu .prog{height:8px;background:#fff2;border-radius:4px;margin:6px 0 12px}#menu .prog i{display:block;height:100%;background:#ffd36b;border-radius:4px}
+#menu .fav{float:right;background:none;border:none;padding:0;font-size:16px}
+#menu .panel{background:#0d1730;border:1px solid #2a3d66;border-radius:8px;padding:12px;margin-bottom:10px;font-size:14px}
 .hidden{display:none!important}
 </style></head><body>
 <canvas id="c"></canvas>
-<div id="hud" class="hidden"><div class="top" id="top"></div><div class="goal" id="goal"></div><div class="cross"></div><div class="toast" id="toast"></div></div>
+<div id="hud" class="hidden"><div class="top" id="top"></div><div class="goal" id="goal"></div><div class="hint" id="hint"></div><div class="cross"></div><div class="charge" id="charge"><i></i></div>
+<svg id="arrow" viewBox="0 0 40 40"><path d="M20 4 34 34 20 27 6 34z" fill="#ffd36b" stroke="#000" stroke-width="1.5"/></svg><div id="dist"></div><div id="beat"></div>
+<canvas id="minimap" width="300" height="300"></canvas><div class="toast" id="toast"></div><div id="fps"></div>
+<div id="stick"><i></i></div><div class="tbtn" id="tJump" style="bottom:110px">Jump</div><div class="tbtn" id="tAct" style="bottom:30px">Act</div><div class="tbtn" id="tMenu" style="top:50px;right:12px;width:44px;height:44px;bottom:auto">☰</div></div>
 <div id="menu"></div>
+<div id="overlay" class="hidden"><div class="box" id="overlayBox"></div></div>
 <script type="module" src="/src/main.ts"></script>
 </body></html>

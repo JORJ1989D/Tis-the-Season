@@ -1,0 +1,105 @@
+# Changelog
+
+## 0.2.0: 100 improvements
+Each item below is implemented in the code. Many are small. Items 18 to 22 were fixes found by running the game in headless Chrome.
+
+1. Moon with a soft halo in the sky
+2. Animated aurora in cool-palette and some other scenes
+3. Sky and fog tint chosen per scene from its palette and seed
+4. Snow caps on every roof
+5. Icicle light strings hanging from eaves
+6. Candy-cane striped lamp posts
+7. Snowmen scattered around each scene and beside houses
+8. Wrapped gift boxes under large trees
+9. Glowing star on top of large trees
+10. Bushes wrapped in net lights
+11. Light-chase fence around the scene perimeter
+12. Distant mountain silhouettes ringing the horizon
+13. Wreaths on market stalls
+14. Santa's sleigh flying across the sky
+15. Wind drift on falling snow
+16. Benches around plazas
+17. Lane markings on streets and drive-throughs
+18. Brighter lighting and softly lit snow so scenes read clearly (found in a headless-Chrome playtest)
+19. Brighter water surfaces
+20. Fixed the waterfront layout so the sea no longer covers the spawn area
+21. Per-archetype spawn points (water and castle scenes no longer start inside a tree)
+22. Brighter building walls and tree foliage
+23. 20 collectible gifts in every scene, saved between sessions
+24. One golden secret gift in every scene
+25. Minimap with obstacles, gifts and objectives
+26. Objective arrow with distance in meters
+27. Hint line for each minigame
+28. Press R to retry a minigame
+29. Hold-to-charge snowball throws with a charge bar
+30. Rhythm combo that doubles points from 5 in a row
+31. On-screen beat ring for Light Sync
+32. Easy, normal and hard difficulty
+33. Best time saved for every minigame
+34. Timer turns red when under 10 seconds
+35. Sound effects for pickups, hits and misses
+36. Win fanfare
+37. Fail buzz
+38. Footstep sound
+39. Snowball throw sound
+40. Gate-pass tick in Sled Run
+41. Photo mode (F) saves a PNG
+42. Sprint field-of-view kick
+43. 13 achievements with toasts
+44. Lifetime stats (play time, wins, gifts, throws, photos)
+45. Gift progress shown per scene
+46. Three public-domain carols (Jingle Bells, We Wish You a Merry Christmas, Deck the Halls)
+47. Each scene picks its carol and a tempo from its data
+48. Sleigh-bell tick layered over the music
+49. Wind ambience
+50. M key mutes everything
+51. Volume slider applies to music, effects and wind
+52. Title screen that unlocks audio and shows the deep-linked display
+53. Continue-last-tour button
+54. Random display button
+55. Filter by complete, incomplete or favorites
+56. Sort by tour order, name, stars or country
+57. Favorite displays
+58. Per-region completion in the menu header
+59. Overall progress bar
+60. Palette color swatch on every card
+61. Each card lists its minigames
+62. Each card shows gifts found and golden status
+63. Each card links to a Wikipedia search for the real display
+64. Card tooltips show the scene description
+65. In-game help overlay (H)
+66. First-run tutorial hints
+67. Mouse sensitivity setting
+68. Field-of-view setting
+69. Invert-Y setting
+70. Reduced-motion setting (no camera bob, no finale flashing, no FOV kick)
+71. Large-text setting
+72. FPS counter with light count (F3 or settings)
+73. Automatic quality lowering when frame rate drops
+74. Save export as a copyable code
+75. Save import from a code
+76. Reset progress with confirmation
+77. Loading overlay between scenes
+78. Deep links: #scene-id opens that display
+79. Fatal-error overlay with reload instead of a blank page
+80. WebGL-unavailable message
+81. Auto-pause when the window loses focus
+82. Touch: virtual stick
+83. Touch: drag to look
+84. Touch: jump, act and menu buttons
+85. Gamepad support (move, look, jump, run, act)
+86. Keyboard-focusable menu cards, Enter to start
+87. ARIA labels on menu controls
+88. Old world geometry and materials are disposed when changing scenes
+89. Post-processing composer is disposed on scene change
+90. Snow update throttled on Low quality
+91. Three.js split into its own cached chunk
+92. Save-file migration so new fields never break old saves
+93. Favicon, web manifest, description and social meta tags
+94. CI now type-checks before testing
+95. 6 new tests: save migration, import/export, achievements, scene data fields, gifts, disposal
+96. New per-scene data: description, reference link, carol, tempo, difficulty
+97. Scene difficulty tier (1 to 5) shown on cards
+98. Minigame timers scale with the difficulty setting
+99. Reference to the real display is a search link, clearly not a verified source
+100. Browser tab title shows the current display

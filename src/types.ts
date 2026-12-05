@@ -3,5 +3,5 @@ export type MinigameId = 'ornament-hunt' | 'snowball-targets' | 'light-sync' | '
 export interface SceneDef {
   id: string; index: number; name: string; place: string; country: string; region: string;
   archetype: Archetype; palette: 'warm' | 'cool' | 'multi'; note: string;
-  basis: string; verified: boolean; sourceNote: string; seed: number; minigames: MinigameId[];
+  basis: string; verified: boolean; sourceNote: string; seed: number; description: string; reference: string; carol: 'jingle-bells' | 'we-wish' | 'deck-the-halls'; bpm: number; difficulty: number; minigames: MinigameId[];
 }

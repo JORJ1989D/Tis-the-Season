@@ -5,6 +5,8 @@ import { createMinigame, MINIGAME_INFO } from '../src/minigames';
 import { mulberry32 } from '../src/rng';
 import type { SceneDef } from '../src/types';
 import * as THREE from 'three';
+import { migrate, defaults, exportSave, importSave } from '../src/save';
+import { newlyUnlocked, ACHIEVEMENTS } from '../src/achievements';
 
 const S = scenes as SceneDef[];
 describe('scene data', () => {
@@ -22,6 +24,17 @@ describe('world generation', () => {
   it('instantiates and runs every minigame type for a few ticks', () => {
     const w = buildWorld(S[0], 'low'); const cam = new THREE.PerspectiveCamera();
     const player = { pos: new THREE.Vector3(0, 1.7, 0), dir: () => new THREE.Vector3(0, 0, -1) } as any;
-    for (const id of Object.keys(MINIGAME_INFO) as any[]) { const g = createMinigame(id, { world: w, player, scene: w.scene, camera: cam, beatPos: () => 0, toast: () => {}, seed: 1, level: 1 }); g.start(); for (let i = 0; i < 10; i++) g.update(0.1); expect(g.status().length).toBeGreaterThan(5); g.dispose(); }
+    for (const id of Object.keys(MINIGAME_INFO) as any[]) { const g = createMinigame(id, { world: w, player, scene: w.scene, camera: cam, beatPos: () => 0, toast: () => {}, seed: 1, level: 1, timeScale: 1, sfx: () => {} }); g.start(); for (let i = 0; i < 10; i++) g.update(0.1); expect(g.status().length).toBeGreaterThan(5); g.dispose(); }
   });
+});
+
+describe('save and achievements', () => {
+  it('migrates partial old saves onto defaults', () => { const d = migrate({ stars: { a: { b: 2 } }, settings: { volume: 0.2 } }); expect(d.settings.quality).toBe('medium'); expect(d.settings.volume).toBe(0.2); expect(d.stats.gifts).toBe(0); expect(d.stars.a.b).toBe(2); });
+  it('ignores garbage', () => { expect(migrate(null)).toEqual(defaults()); expect(importSave('not base64 json!!')).toBeNull(); });
+  it('round-trips export/import', () => { const d = defaults(); d.stats.gifts = 7; d.favorites = ['x']; expect(importSave(exportSave(d))).toEqual(d); });
+  it('unlocks achievements once', () => { const d = defaults(); d.stats.minigamesWon = 10; d.stats.gifts = 25; const first = newlyUnlocked(d, 100).map(a => a.id); expect(first).toEqual(expect.arrayContaining(['first-win', 'ten-wins', 'gifts-20'])); expect(newlyUnlocked(d, 100)).toEqual([]); expect(ACHIEVEMENTS.length).toBeGreaterThanOrEqual(10); });
+});
+describe('extra data and world features', () => {
+  it('each scene has reference, carol, bpm, description', () => { S.forEach(s => { expect(s.reference).toMatch(/^https:\/\//); expect(['jingle-bells', 'we-wish', 'deck-the-halls']).toContain(s.carol); expect(s.bpm).toBeGreaterThan(90); expect(s.description.length).toBeGreaterThan(20); }); });
+  it('each world has 20 gifts, a golden gift and a dispose()', () => { for (const s of S.slice(0, 12)) { const w = buildWorld(s, 'low'); expect(w.gifts.length).toBe(20); expect(w.golden).toBeDefined(); w.dispose(); } });
 });
