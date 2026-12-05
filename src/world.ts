@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LightField } from './lights';
 import { mulberry32 } from './rng';
+import { snowTexture, asphaltTexture, woodTexture, needleTexture, facade } from './textures';
 import type { SceneDef } from './types';
 
 export interface Obstacle { x: number; z: number; hw: number; hd: number }
@@ -15,6 +16,7 @@ export function buildWorld(def: SceneDef, quality: 'low' | 'medium' | 'high'): W
   const scene = new THREE.Scene(); scene.background = skyTint; scene.fog = new THREE.FogExp2(skyTint.clone().multiplyScalar(1.6).getHex(), quality === 'low' ? 0.014 : 0.009);
   scene.add(new THREE.HemisphereLight(0x8aa4e0, 0x39466a, 1.5));
   const sun = new THREE.DirectionalLight(0xb9c8ff, 1.1); sun.position.set(-60, 120, 40); scene.add(sun);
+  if (quality !== 'low') { sun.castShadow = true; const ms = quality === 'high' ? 2048 : 1024; sun.shadow.mapSize.set(ms, ms); const sc = sun.shadow.camera; sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.near = 1; sc.far = 320; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun.target); }
   const lights = new LightField(def.palette, rand); const obstacles: Obstacle[] = []; const points: THREE.Vector3[] = []; const houses: THREE.Vector3[] = [];
 
   // snowy rolling ground
@@ -22,11 +24,11 @@ export function buildWorld(def: SceneDef, quality: 'low' | 'medium' | 'high'): W
   const gp = gGeo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), z = gp.getZ(i); const edge = Math.max(Math.abs(x), Math.abs(z)) / size; gp.setY(i, Math.sin(x * 0.05 + def.seed) * Math.cos(z * 0.04) * 0.6 * edge * edge * 6); }
   gGeo.computeVertexNormals();
-  scene.add(new THREE.Mesh(gGeo, new THREE.MeshStandardMaterial({ color: 0xdfe8f5, emissive: 0x4a5c88, emissiveIntensity: 0.35, roughness: 0.85, metalness: 0 })));
+  scene.add(new THREE.Mesh(gGeo, (() => { const t = snowTexture().clone(); t.repeat.set(28, 28); t.needsUpdate = true; return new THREE.MeshStandardMaterial({ map: t, color: 0xffffff, emissive: 0x4a5c88, emissiveIntensity: 0.3, roughness: 0.8, metalness: 0 }); })())); (scene.children[scene.children.length - 1] as THREE.Mesh).receiveShadow = true;
 
-  const wood = new THREE.MeshStandardMaterial({ color: 0x4a3426, roughness: 0.9 }); const leaf = new THREE.MeshStandardMaterial({ color: 0x24633f, emissive: 0x06180e, roughness: 0.9 });
-  const wallCols = [0xb89f84, 0xa6735a, 0x8c8f99, 0xc9b28a, 0x7e6a5e].map(c => new THREE.MeshStandardMaterial({ color: c, emissive: 0x20273a, roughness: 0.8 }));
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0x2b2f3a, roughness: 0.8 });
+  const wood = new THREE.MeshStandardMaterial({ map: woodTexture(), color: 0xffffff, roughness: 0.9 }); const leaf = new THREE.MeshStandardMaterial({ map: needleTexture(), color: 0xffffff, emissive: 0x06180e, roughness: 0.9, flatShading: true });
+  const wallCols = [0xb89f84, 0xa6735a, 0x8c8f99, 0xc9b28a, 0x7e6a5e].map((c, i) => { const f = facade(def.seed % 97 + i, c); return new THREE.MeshStandardMaterial({ map: f.map, emissiveMap: f.emissive, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.85 }); });
+  const roofMat = new THREE.MeshStandardMaterial({ map: asphaltTexture(), color: 0x9aa4c0, roughness: 0.8 });
   const candyRed = new THREE.MeshStandardMaterial({ color: 0xc8102e, roughness: 0.5 }); const glow = new THREE.MeshBasicMaterial({ color: 0xffd98a }); const snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.95 });
   const snowman = (x: number, z: number) => { const g = new THREE.Group(); [[0.9, 0.9], [0.65, 2.0], [0.45, 2.85]].forEach(([r, y]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), snowMat); m.position.y = y; g.add(m); }); const nose = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.5, 6), new THREE.MeshStandardMaterial({ color: 0xff7a1a })); nose.rotation.x = Math.PI / 2; nose.position.set(0, 2.85, 0.5); g.add(nose); g.position.set(x, 0, z); scene.add(g); obstacles.push({ x, z, hw: 0.8, hd: 0.8 }); };
   const gift = (x: number, z: number) => { const c = [0xd62839, 0x1b998b, 0xf6ae2d, 0x5c7aea][Math.floor(rand() * 4)]; const m = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.9), new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 })); m.position.set(x, 0.35, z); const rib = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.12, 0.2), new THREE.MeshStandardMaterial({ color: 0xffffff })); rib.position.y = 0.2; m.add(rib); scene.add(m); };
@@ -36,14 +38,14 @@ export function buildWorld(def: SceneDef, quality: 'low' | 'medium' | 'high'): W
   const tree = (x: number, z: number, h: number, decorate = true) => {
     const r = h * 0.32;
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.12, r * 0.16, h * 0.15, 6), wood); trunk.position.set(x, h * 0.07, z); scene.add(trunk);
-    for (let i = 0; i < 3; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(r * (1 - i * 0.25), h * 0.5, 9), leaf); c.position.set(x, h * (0.3 + i * 0.22), z); scene.add(c); }
+    for (let i = 0; i < 5; i++) { const c = new THREE.Mesh(new THREE.ConeGeometry(r * (1 - i * 0.17), h * 0.36, 10), leaf); c.position.set(x, h * (0.22 + i * 0.16), z); c.rotation.y = i * 0.7; c.castShadow = true; scene.add(c); const sc = new THREE.Mesh(new THREE.ConeGeometry(r * (1 - i * 0.17) * 0.55, h * 0.12, 10), snowMat); sc.position.set(x, h * (0.22 + i * 0.16) + h * 0.12, z); scene.add(sc); }
     obstacles.push({ x, z, hw: r * 0.3, hd: r * 0.3 });
     if (h > 12) { const star = new THREE.Mesh(new THREE.OctahedronGeometry(Math.max(0.4, h * 0.03)), new THREE.MeshBasicMaterial({ color: 0xfff1a8, toneMapped: false })); star.position.set(x, h * 0.98, z); scene.add(star); for (let k = 0; k < 5; k++) gift(x + Math.cos(k * 1.3) * (r * 0.5 + 1), z + Math.sin(k * 1.3) * (r * 0.5 + 1)); }
     if (decorate) lights.spiral(x, h * 0.12, z, r * 0.95, h * 0.8, 4 + Math.floor(h / 4), 0.55, rand() < 0.5 ? 'twinkle' : 'chase');
   };
   const house = (x: number, z: number, w: number, d: number, h: number, rot: number) => {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallCols[Math.floor(rand() * wallCols.length)]); body.position.y = h / 2; g.add(body);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallCols[Math.floor(rand() * wallCols.length)]); body.position.y = h / 2; body.castShadow = true; g.add(body);
     const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.78, h * 0.5, 4), roofMat); roof.rotation.y = Math.PI / 4; roof.position.y = h + h * 0.25; g.add(roof);
     const cap = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.5, h * 0.2, 4), snowMat); cap.rotation.y = Math.PI / 4; cap.position.y = h + h * 0.44; g.add(cap);
     for (let i = 0; i < 3; i++) { const wd = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.15, h * 0.25), glow); wd.position.set(-w / 3 + i * w / 3, h * 0.55, d / 2 + 0.02); g.add(wd); }
@@ -76,9 +78,9 @@ export function buildWorld(def: SceneDef, quality: 'low' | 'medium' | 'high'): W
   };
   const lamp = (x: number, z: number) => { for (let k = 0; k < 8; k++) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.4), k % 2 ? snowMat : candyRed); p.position.set(x, 0.2 + k * 0.4, z); scene.add(p); } const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), glow); bulb.position.set(x, 3.3, z); scene.add(bulb); if (quality !== 'low' && rand() < 0.25) { const l = new THREE.PointLight(0xffc27a, 12, 14); l.position.set(x, 3.2, z); scene.add(l); } };
   const forest = (n: number, minR: number) => { for (let i = 0; i < n; i++) { const a = rand() * Math.PI * 2; const r = R(minR, size - 6); tree(Math.cos(a) * r, Math.sin(a) * r, R(5, 11), rand() < 0.35); } };
-  const road = (len: number, w: number, rot = 0, x = 0, z = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, len), new THREE.MeshStandardMaterial({ color: 0x3a4156, roughness: 0.5, metalness: 0.1 })); m.rotation.x = -Math.PI / 2; m.rotation.z = rot; m.position.set(x, 0.05, z); scene.add(m); };
-  const plaza = (r: number) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshStandardMaterial({ color: 0x4d5566, roughness: 0.3, metalness: 0.25 })); m.rotation.x = -Math.PI / 2; m.position.y = 0.05; scene.add(m); };
-  const pond = (x: number, z: number, r: number) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshStandardMaterial({ color: 0x184a73, roughness: 0.15, metalness: 0.5 })); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.08, z); scene.add(m); obstacles.push({ x, z, hw: r * 0.8, hd: r * 0.8 }); const ring: THREE.Vector3[] = []; for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2; ring.push(V(x + Math.cos(a) * (r + 0.3), 0.3, z + Math.sin(a) * (r + 0.3))); } lights.string(ring, 0.6, 'wave'); };
+  const road = (len: number, w: number, rot = 0, x = 0, z = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, len), (() => { const t = asphaltTexture().clone(); t.repeat.set(2, len / 12); t.needsUpdate = true; return new THREE.MeshStandardMaterial({ map: t, color: 0xffffff, emissive: 0x2a3350, emissiveIntensity: 0.55, roughness: 0.45, metalness: 0.1 }); })()); m.receiveShadow = true; m.rotation.x = -Math.PI / 2; m.rotation.z = rot; m.position.set(x, 0.05, z); scene.add(m); };
+  const plaza = (r: number) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40), (() => { const t = asphaltTexture().clone(); t.repeat.set(r / 5, r / 5); t.needsUpdate = true; return new THREE.MeshStandardMaterial({ map: t, color: 0xe6ecff, emissive: 0x303a58, emissiveIntensity: 0.6, roughness: 0.35, metalness: 0.2 }); })()); m.receiveShadow = true; m.rotation.x = -Math.PI / 2; m.position.y = 0.05; scene.add(m); };
+  const pond = (x: number, z: number, r: number) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshStandardMaterial({ color: 0x2a6694, roughness: 0.15, metalness: 0.5 })); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.08, z); scene.add(m); obstacles.push({ x, z, hw: r * 0.8, hd: r * 0.8 }); const ring: THREE.Vector3[] = []; for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2; ring.push(V(x + Math.cos(a) * (r + 0.3), 0.3, z + Math.sin(a) * (r + 0.3))); } lights.string(ring, 0.6, 'wave'); };
   const sculpture = (x: number, z: number, kind: number) => { // animal-ish light sculptures built from bulb strings
     const pts: THREE.Vector3[][] = kind % 3 === 0 ? [[V(x - 2, 1, z), V(x + 2, 1, z), V(x + 2, 3, z), V(x - 2, 3, z), V(x - 2, 1, z)], [V(x + 2, 3, z), V(x + 3, 4.5, z), V(x + 3.6, 4, z)]] : kind % 3 === 1 ? [Array.from({ length: 21 }, (_, i) => V(x + Math.cos(i / 20 * 6.28) * 2.5, 3 + Math.sin(i / 20 * 6.28) * 2.5, z))] : [[V(x, 0.5, z), V(x, 6, z)], [V(x - 2, 4, z), V(x, 6, z), V(x + 2, 4, z)]];
     pts.forEach(p => lights.string(p, 0.35, 'beat')); points.push(V(x, 1, z));
@@ -111,7 +113,7 @@ export function buildWorld(def: SceneDef, quality: 'low' | 'medium' | 'high'): W
     for (let i = 0; i < 26; i++) { const ang = i * 2.399; const rr = 16 + Math.sqrt(i) * 14; house(Math.cos(ang) * rr, Math.sin(ang) * rr, R(8, 14), R(8, 12), R(6, 10), R(0, 6.28)); }
     tree(0, 0, 24); plaza(14); for (let i = 0; i < 10; i++) stall(Math.cos(i * 0.628) * 20, Math.sin(i * 0.628) * 20, -i * 0.628); forest(70, 80);
   } else if (a === 'water') {
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(size * 2, 70), new THREE.MeshStandardMaterial({ color: 0x184a73, roughness: 0.15, metalness: 0.5 })); sea.rotation.x = -Math.PI / 2; sea.position.set(0, 0.06, -115); scene.add(sea); obstacles.push({ x: 0, z: -115, hw: size, hd: 35 });
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(size * 2, 70), new THREE.MeshStandardMaterial({ color: 0x2a6694, roughness: 0.15, metalness: 0.5 })); sea.rotation.x = -Math.PI / 2; sea.position.set(0, 0.06, -115); scene.add(sea); obstacles.push({ x: 0, z: -115, hw: size, hd: 35 });
     for (let i = 0; i < 14; i++) { const x = -90 + i * 14; const g = new THREE.Mesh(new THREE.BoxGeometry(6, 1.2, 2.4), wood); g.position.set(x, 0.7, -95 - (i % 3) * 14); scene.add(g); lights.string([V(x - 3, 3, g.position.z), V(x, 6, g.position.z), V(x + 3, 3, g.position.z)], 0.35, 'beat'); points.push(V(x, 1, g.position.z)); }
     road(size * 2, 10, Math.PI / 2, 0, 20); for (let i = 0; i < 10; i++) { house(-120 + i * 26, 50, R(12, 18), R(10, 14), R(8, 16), Math.PI); arch(-120 + i * 26, 28, 0, 10, 5); } tree(0, 20, 26); forest(40, 70);
   } else { // castle
@@ -159,13 +161,19 @@ export function buildWorld(def: SceneDef, quality: 'low' | 'medium' | 'high'): W
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
   const snow = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.18, transparent: true, opacity: 0.85, depthWrite: false })); scene.add(snow);
 
-  // stars
-  const st = new Float32Array(600 * 3); for (let i = 0; i < 600; i++) { const th = rand() * 6.28, ph = rand() * 1.2; st[i * 3] = Math.cos(th) * Math.cos(ph) * 600; st[i * 3 + 1] = Math.sin(ph) * 600 + 40; st[i * 3 + 2] = Math.sin(th) * Math.cos(ph) * 600; }
-  const stg = new THREE.BufferGeometry(); stg.setAttribute('position', new THREE.BufferAttribute(st, 3)); scene.add(new THREE.Points(stg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.4, sizeAttenuation: false, fog: false })));
+  // sky dome with horizon glow and twinkling stars
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(650, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { top: { value: skyTint.clone().multiplyScalar(0.55) }, hor: { value: skyTint.clone().multiplyScalar(4.5).lerp(new THREE.Color(0.25, 0.3, 0.55), 0.35) } },
+    vertexShader: 'varying vec3 vP; void main(){ vP=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+    fragmentShader: 'varying vec3 vP; uniform vec3 top; uniform vec3 hor; void main(){ float h=clamp(vP.y,0.0,1.0); gl_FragColor=vec4(mix(hor, top, pow(h,0.55)),1.0); }' })); sky.renderOrder = -10; scene.add(sky);
+  const NS = 700; const st = new Float32Array(NS * 3), ph = new Float32Array(NS); for (let i = 0; i < NS; i++) { const th = rand() * 6.28, el = 0.08 + rand() * 1.1; st[i * 3] = Math.cos(th) * Math.cos(el) * 600; st[i * 3 + 1] = Math.sin(el) * 600; st[i * 3 + 2] = Math.sin(th) * Math.cos(el) * 600; ph[i] = rand() * 6.28; }
+  const stg = new THREE.BufferGeometry(); stg.setAttribute('position', new THREE.BufferAttribute(st, 3)); stg.setAttribute('ph', new THREE.BufferAttribute(ph, 1));
+  const starMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: { t: { value: 0 } }, vertexShader: 'attribute float ph; uniform float t; varying float a; void main(){ a=0.45+0.55*sin(t*1.5+ph*3.0); gl_PointSize=1.5+a*2.0; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);} ', fragmentShader: 'varying float a; void main(){ vec2 c=gl_PointCoord-0.5; float d=length(c); if(d>0.5) discard; gl_FragColor=vec4(vec3(0.9,0.95,1.0), a*(1.0-d*2.0)); }' });
+  scene.add(new THREE.Points(stg, starMat));
 
-  lights.build(scene, quality === 'low' ? 6000 : quality === 'medium' ? 16000 : 40000);
+  lights.build(scene, quality === 'low' ? 6000 : quality === 'medium' ? 16000 : 40000, quality !== 'low');
   let fr = 0; const update = (t: number) => {
-    fr++; if (auroraMat) auroraMat.uniforms.t.value = t; sleigh.position.set(-300 + ((t * 9) % 600), 120 + Math.sin(t * 0.4) * 10, -150 - Math.cos(t * 0.2) * 40); gifts.forEach((g, i) => { g.rotation.y = t + i; g.position.y = 0.9 + Math.sin(t * 2 + i) * 0.15; }); golden.rotation.y = t * 2;
+    fr++; starMat.uniforms.t.value = t; if (auroraMat) auroraMat.uniforms.t.value = t; sleigh.position.set(-300 + ((t * 9) % 600), 120 + Math.sin(t * 0.4) * 10, -150 - Math.cos(t * 0.2) * 40); gifts.forEach((g, i) => { g.rotation.y = t + i; g.position.y = 0.9 + Math.sin(t * 2 + i) * 0.15; }); golden.rotation.y = t * 2;
     if (quality === 'low' && fr % 2) return; const p = sg.attributes.position as THREE.BufferAttribute; for (let i = 0; i < sn; i++) { let y = p.getY(i) - 0.04 - (i % 5) * 0.006; if (y < 0) y = 40; p.setY(i, y); p.setX(i, p.getX(i) + Math.sin(t + i) * 0.003 + 0.004); } p.needsUpdate = true; };
   const dispose = () => { scene.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach(x => x.dispose()); else mat?.dispose?.(); }); };
   return { gifts, golden, dispose, scene, lights, obstacles, size, spawn: V(0, 1.7, a === 'street' || a === 'drive' ? size - 20 : a === 'water' ? 95 : a === 'castle' ? 85 : 30), points, houses, snow, sun, update };

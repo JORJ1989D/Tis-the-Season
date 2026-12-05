@@ -24,7 +24,7 @@ describe('world generation', () => {
   it('instantiates and runs every minigame type for a few ticks', () => {
     const w = buildWorld(S[0], 'low'); const cam = new THREE.PerspectiveCamera();
     const player = { pos: new THREE.Vector3(0, 1.7, 0), dir: () => new THREE.Vector3(0, 0, -1) } as any;
-    for (const id of Object.keys(MINIGAME_INFO) as any[]) { const g = createMinigame(id, { world: w, player, scene: w.scene, camera: cam, beatPos: () => 0, toast: () => {}, seed: 1, level: 1, timeScale: 1, sfx: () => {} }); g.start(); for (let i = 0; i < 10; i++) g.update(0.1); expect(g.status().length).toBeGreaterThan(5); g.dispose(); }
+    for (const id of Object.keys(MINIGAME_INFO) as any[]) { const g = createMinigame(id, { world: w, player, scene: w.scene, camera: cam, beatPos: () => 0, toast: () => {}, seed: 1, level: 1, timeScale: 1, burst: () => {}, sfx: () => {} }); g.start(); for (let i = 0; i < 10; i++) g.update(0.1); expect(g.status().length).toBeGreaterThan(5); g.dispose(); }
   });
 });
 

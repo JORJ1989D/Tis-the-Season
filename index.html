@@ -8,10 +8,14 @@
 html,body{margin:0;height:100%;background:#050912;color:#fff;font-family:system-ui,sans-serif;overflow:hidden;touch-action:none}
 canvas#c{display:block;width:100%;height:100%}
 #hud{position:fixed;inset:0;pointer-events:none}
-#hud .top{position:absolute;top:12px;left:16px;font-size:14px;text-shadow:0 1px 4px #000;max-width:55vw}
-#hud .goal{position:absolute;top:12px;right:16px;text-align:right;font-size:14px;text-shadow:0 1px 4px #000;max-width:40vw}
-#hud .hint{position:absolute;top:64px;right:16px;text-align:right;font-size:12px;opacity:.75;max-width:34vw;text-shadow:0 1px 4px #000}
-#hud .toast{position:absolute;bottom:14%;left:50%;transform:translateX(-50%);font-size:22px;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .4s;text-align:center;max-width:80vw}
+#hud .top,#hud .goal{position:absolute;top:12px;font-size:14px;text-shadow:0 1px 3px #000;padding:8px 12px;border-radius:12px;background:linear-gradient(180deg,#0c1a3acc,#07102699);border:1px solid #ffffff22;backdrop-filter:blur(6px);box-shadow:0 4px 18px #0008}
+#hud .top{left:16px;max-width:52vw}
+#hud .goal{right:16px;text-align:right;max-width:38vw}
+#hud .goal:empty,#hud .hint:empty{display:none}
+#tbar{position:absolute;top:0;right:16px;height:4px;width:0;background:linear-gradient(90deg,#ffd36b,#ff7a59);border-radius:0 0 4px 4px;transition:width .2s linear}
+#vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 55%,#02061088 100%);pointer-events:none}
+#hud .hint{position:absolute;top:auto;right:16px;text-align:right;font-size:12px;opacity:.85;max-width:34vw;text-shadow:0 1px 4px #000;margin-top:62px;padding:4px 10px;border-radius:8px;background:#07102688}
+#hud .toast{position:absolute;bottom:14%;left:50%;transform:translateX(-50%);font-size:22px;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .4s;text-align:center;max-width:80vw;padding:10px 22px;border-radius:999px;background:linear-gradient(90deg,#0c1a3add,#2a0f2add);border:1px solid #ffd36b66;box-shadow:0 6px 28px #000a,0 0 24px #ffb34755}
 body.big #hud .toast{font-size:30px} body.big #hud .top,body.big #hud .goal{font-size:18px}
 #hud .cross{position:absolute;top:50%;left:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff8}
 #hud .charge{position:absolute;top:56%;left:50%;width:80px;height:6px;margin-left:-40px;background:#fff3;border-radius:3px;display:none}
@@ -28,15 +32,17 @@ body.touch #stick{display:block} body.touch .tbtn{display:flex}
 #menu,#overlay{position:fixed;inset:0;background:radial-gradient(circle at 50% 30%,#13213f,#050912);overflow:auto;padding:24px;box-sizing:border-box}
 #overlay{background:#050912ee;display:flex;align-items:center;justify-content:center;text-align:center;z-index:5}
 #overlay .box{max-width:560px;line-height:1.5}
-#menu h1{margin:0 0 4px;font-size:34px;letter-spacing:1px}
+#menu h1{margin:0 0 4px;font-size:38px;letter-spacing:1px;background:linear-gradient(90deg,#ff6b6b,#ffd36b,#7dffa6,#6cc4ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+#snow{position:fixed;inset:0;pointer-events:none;z-index:6}
+#overlay h1{background:linear-gradient(90deg,#ff6b6b,#ffd36b,#7dffa6,#6cc4ff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 18px #ffb34788)}
 #menu h2{margin:20px 0 6px;font-size:18px}
 #menu .sub{opacity:.75;margin-bottom:12px;font-size:14px}
 #menu .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
 #menu input,#menu select,#menu button,#overlay button,#menu textarea{background:#1b2a4a;color:#fff;border:1px solid #38507f;border-radius:6px;padding:6px 10px;font-size:14px}
 #menu button,#overlay button{cursor:pointer} #overlay button.big{font-size:20px;padding:12px 28px;background:#a3202f;border-color:#ff8794}
 #menu .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
-#menu .card{background:#101b33;border:1px solid #2a3d66;border-radius:8px;padding:10px;cursor:pointer;border-left:6px solid var(--c)}
-#menu .card:hover,#menu .card:focus{border-color:#ffd36b;outline:none}
+#menu .card{background:linear-gradient(135deg,color-mix(in srgb,var(--c) 22%,#0d1830),#0b1428 70%);border:1px solid #2a3d66;border-radius:12px;padding:12px;cursor:pointer;border-left:6px solid var(--c);transition:transform .15s,box-shadow .15s}
+#menu .card:hover,#menu .card:focus{border-color:#ffd36b;outline:none;transform:translateY(-3px);box-shadow:0 8px 24px #000a,0 0 18px color-mix(in srgb,var(--c) 40%,transparent)}
 #menu .card b{display:block}#menu .card small{opacity:.75}
 #menu .prog{height:8px;background:#fff2;border-radius:4px;margin:6px 0 12px}#menu .prog i{display:block;height:100%;background:#ffd36b;border-radius:4px}
 #menu .fav{float:right;background:none;border:none;padding:0;font-size:16px}
@@ -44,11 +50,11 @@ body.touch #stick{display:block} body.touch .tbtn{display:flex}
 .hidden{display:none!important}
 </style></head><body>
 <canvas id="c"></canvas>
-<div id="hud" class="hidden"><div class="top" id="top"></div><div class="goal" id="goal"></div><div class="hint" id="hint"></div><div class="cross"></div><div class="charge" id="charge"><i></i></div>
+<div id="hud" class="hidden"><div id="vig"></div><div id="tbar"></div><div class="top" id="top"></div><div class="goal" id="goal"></div><div class="hint" id="hint"></div><div class="cross"></div><div class="charge" id="charge"><i></i></div>
 <svg id="arrow" viewBox="0 0 40 40"><path d="M20 4 34 34 20 27 6 34z" fill="#ffd36b" stroke="#000" stroke-width="1.5"/></svg><div id="dist"></div><div id="beat"></div>
 <canvas id="minimap" width="300" height="300"></canvas><div class="toast" id="toast"></div><div id="fps"></div>
 <div id="stick"><i></i></div><div class="tbtn" id="tJump" style="bottom:110px">Jump</div><div class="tbtn" id="tAct" style="bottom:30px">Act</div><div class="tbtn" id="tMenu" style="top:50px;right:12px;width:44px;height:44px;bottom:auto">☰</div></div>
-<div id="menu"></div>
+<div id="menu"></div><canvas id="snow" class="hidden"></canvas>
 <div id="overlay" class="hidden"><div class="box" id="overlayBox"></div></div>
 <script type="module" src="/src/main.ts"></script>
 </body></html>

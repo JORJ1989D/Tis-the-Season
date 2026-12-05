@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { glowTexture } from './textures';
 
 export type Pattern = 'steady' | 'twinkle' | 'chase' | 'beat' | 'wave';
 interface Group { start: number; count: number; pattern: Pattern; hue: number[]; phase: number }
 
 /** All bulbs of a scene live in one InstancedMesh so thousands of lights stay cheap. */
 export class LightField {
-  positions: THREE.Vector3[] = []; colors: THREE.Color[] = []; groupOf: number[] = []; groups: Group[] = []; mesh!: THREE.InstancedMesh;
+  glow: THREE.Points | null = null; glowColors: Float32Array | null = null; positions: THREE.Vector3[] = []; colors: THREE.Color[] = []; groupOf: number[] = []; groups: Group[] = []; mesh!: THREE.InstancedMesh;
   private tmp = new THREE.Object3D(); private c = new THREE.Color();
   constructor(private palette: 'warm' | 'cool' | 'multi', private rand: () => number) {}
   private hues(): number[] {
@@ -32,7 +33,7 @@ export class LightField {
     for (let i = 0; i <= steps; i++) { const t = i / steps; const a = t * turns * Math.PI * 2; const rr = r * (1 - t) * 1.02; pts.push(new THREE.Vector3(x + Math.cos(a) * rr, y + t * h, z + Math.sin(a) * rr)); }
     this.string(pts, spacing * 0.6, pattern);
   }
-  build(scene: THREE.Scene, maxBulbs: number) {
+  build(scene: THREE.Scene, maxBulbs: number, glow = true) {
     if (this.positions.length > maxBulbs) { // quality cap: thin evenly
       const keep = maxBulbs / this.positions.length; const P: THREE.Vector3[] = [], C: THREE.Color[] = [], G: number[] = [];
       this.positions.forEach((p, i) => { if ((i * keep) % 1 < keep) { P.push(p); C.push(this.colors[i]); G.push(this.groupOf[i]); } });
@@ -42,6 +43,13 @@ export class LightField {
     this.mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, this.positions.length)); this.mesh.frustumCulled = false;
     this.positions.forEach((p, i) => { this.tmp.position.copy(p); this.tmp.updateMatrix(); this.mesh.setMatrixAt(i, this.tmp.matrix); this.mesh.setColorAt(i, this.colors[i]); });
     this.mesh.count = this.positions.length; scene.add(this.mesh);
+    if (glow && this.positions.length) { // soft halo sprites, one per bulb, colored in sync with the bulbs
+      const n = this.positions.length; const pos = new Float32Array(n * 3); this.glowColors = new Float32Array(n * 3);
+      this.positions.forEach((p, i) => { pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z; });
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.glowColors, 3));
+      this.glow = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.85, map: glowTexture(), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true, opacity: 0.85 }));
+      this.glow.frustumCulled = false; scene.add(this.glow);
+    }
   }
   /** beatPos is the music step position; time is seconds. */
   update(time: number, beatPos: number, intensity: number) {
@@ -56,7 +64,9 @@ export class LightField {
         default: k = 1;
       }
       this.c.copy(base).multiplyScalar(k * intensity * 1.6); this.mesh.setColorAt(i, this.c);
+      if (this.glowColors) { const gk = 0.55; this.glowColors[i * 3] = this.c.r * gk; this.glowColors[i * 3 + 1] = this.c.g * gk; this.glowColors[i * 3 + 2] = this.c.b * gk; }
     }
+    if (this.glow) (this.glow.geometry.attributes.color as THREE.BufferAttribute).needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
 }

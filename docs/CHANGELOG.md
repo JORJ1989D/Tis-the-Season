@@ -103,3 +103,15 @@ Each item below is implemented in the code. Many are small. Items 18 to 22 were 
 98. Minigame timers scale with the difficulty setting
 99. Reference to the real display is a search link, clearly not a verified source
 100. Browser tab title shows the current display
+
+## 0.3.0: visual overhaul
+- Procedural textures: tiled snow, brick facades with lit windows (emissive), asphalt, wood, pine needles
+- Soft glowing halo on every bulb (additive sprites synced to the light patterns)
+- Real-time sun shadows on Medium and High (shadow camera follows the player)
+- Sky dome with horizon glow and twinkling shader stars
+- Taller layered pine trees with snow on each tier, buildings with window grids, snow-capped roofs
+- Textured plazas and roads that read as surfaces instead of flat color
+- Minigame objects redesigned: glass ornaments with gold caps, cocoa mugs, glowing target rings, power nodes, photo diamonds, gift-box beacons
+- Particle bursts on every pickup, hit, gift and golden gift
+- HUD restyled with glass panels, timer bar, vignette and pill-shaped toasts
+- Menu cards tinted by palette with hover lift, gradient title, snowfall on the title screen
