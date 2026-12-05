@@ -236,7 +236,7 @@ function startScene(s: SceneDef, opts: { tour?: boolean } = {}) {
       player.pos.copy(world.spawn); player.yaw = world.spawn.z > 0 ? 0 : Math.PI; player.pitch = -0.05;
       if (QUALITY[quality].bloom > 0) { composer = new EffectComposer(renderer); composer.addPass(new RenderPass(world.scene, camera)); bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), QUALITY[quality].bloom, 0.6, 0.85); composer.addPass(bloom); composer.addPass(new OutputPass()); gradePass = new ShaderPass(new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.clone(GradeShader.uniforms), vertexShader: GradeShader.vertexShader, fragmentShader: GradeShader.fragmentShader })); composer.addPass(gradePass); } else gradePass = null; applyLook();
       giftsRound = new Set(data.giftsFound[s.id] ?? []); world.gifts.forEach((g, i) => { g.visible = !giftsRound.has(i); }); world.golden.visible = !data.goldenFound.includes(s.id);
-      cast.npcs = []; { const dq: Record<Quality, number> = { potato: 0.15, low: 0.3, medium: 0.55, high: 0.8, ultra: 1, supercomputer: 1 }; cast.detail = Math.min(dq[quality], mobile ? 0.55 : 1); cast.avatarDetail = Math.max(cast.detail, mobile ? 0.55 : quality === 'potato' || quality === 'low' ? 0.55 : 1); } cast.view = data.settings.defaultView; cast.attach(world.scene, data.settings.avatar); document.body.classList.toggle('view-other', cast.view !== 'first'); castRand = mulberry32(s.seed + 5); cast.populate(world.scene, world.obstacles, world.size, Math.min(QUALITY[quality].npcs, mobile ? 6 : 99), castRand); clayScene(world.scene, data.settings.look === 'claymation');
+      cast.reset(); { const dq: Record<Quality, number> = { potato: 0.15, low: 0.3, medium: 0.55, high: 0.8, ultra: 1, supercomputer: 1 }; cast.detail = Math.min(dq[quality], mobile ? 0.55 : 1); cast.avatarDetail = Math.max(cast.detail, mobile ? 0.55 : quality === 'potato' || quality === 'low' ? 0.55 : 1); } cast.view = data.settings.defaultView; cast.attach(world.scene, data.settings.avatar); document.body.classList.toggle('view-other', cast.view !== 'first'); castRand = mulberry32(s.seed + 5); cast.populate(world.scene, world.obstacles, world.size, Math.min(QUALITY[quality].npcs, mobile ? 6 : 99), castRand); clayScene(world.scene, data.settings.look === 'claymation');
       resize(); overlay.classList.add('hidden'); hud.classList.remove('hidden'); paused = false; player.lock(); void wakeLock();
       droneAuto = new DroneAuto(world.landmarks.filter(l => l.kind !== 'edge')); droneAuto.onStop = lm => { if (cast.view === 'drone') toast(`🚁 ${lm.kind === 'intro' ? def!.name : lm.label}: ${BLURB[lm.kind] || def!.note}`, 5500); }; droneStarted = false; player.frozen = false; setDroneUi(); buildPlaced(); noseLight = null; secretUsed = false; bonus = null; evT = 75; wishUntil = 0; momentCool.clear(); questCool = performance.now() + 4000; setupQuests(); applyAbility(); data.last = s.id; data.stats.visits[s.id] = (data.stats.visits[s.id] ?? 0) + 1; save(data); history.replaceState(null, '', '#' + s.id); document.title = `${s.name} – OneShotD`;
       if (opts.tour) beginTour(); else { toast(`${s.name} — ${s.place}`); if (!data.tutorialDone) startTutorial(); }
@@ -304,6 +304,7 @@ addEventListener('keydown', e => {
   if (tour) { if (e.code === 'KeyT' || e.code === 'KeyQ') endTour(false); else if (e.code === 'ArrowRight' || e.code === 'KeyN') tour.next(); else if (e.code === 'ArrowLeft' || e.code === 'KeyB') tour.prev(); return; }
   if (e.code === 'KeyV') { cycleView(); return; }
   if (e.code === 'KeyE' && cast.view === 'drone') { takeOverDrone(); return; }
+  if (cast.view === 'drone' && /^(KeyW|KeyA|KeyS|KeyD|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Space)$/.test(e.code)) takeOverDrone();
   if (e.code === 'KeyB') { placeDecor(); return; }
   if (e.code === 'KeyN') { cycleDecor(); return; }
   if (e.code === 'KeyZ') { undoDecor(); return; }
@@ -344,7 +345,7 @@ addEventListener('pagehide', () => save(data));
   hold('tJump', () => player.keys.add('Space'), () => player.keys.delete('Space'));
   hold('tAct', () => { active?.press?.('Space'); chargeStart(); }, () => chargeRelease());
   const tap = (id: string, f: () => void) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); f(); });
-  tap('tView', () => cycleView()); tap('tTake', () => takeOverDrone()); tap('tMenu', () => showMenu(true)); tap('tPhoto', () => takePhoto()); tap('tRetry', () => { if (active && def) startMinigame(def.minigames.indexOf(active.id)); }); tap('tGames', () => openSheet()); tap('tHelp', () => help()); tap('tDecor', () => decorSheet());
+  $('stick').addEventListener('pointerdown', () => { if (cast.view === 'drone') takeOverDrone(); }); tap('tView', () => cycleView()); tap('tTake', () => takeOverDrone()); tap('tMenu', () => showMenu(true)); tap('tPhoto', () => takePhoto()); tap('tRetry', () => { if (active && def) startMinigame(def.minigames.indexOf(active.id)); }); tap('tGames', () => openSheet()); tap('tHelp', () => help()); tap('tDecor', () => decorSheet());
   document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('gesturechange', e => e.preventDefault());
   document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
   addEventListener('contextmenu', e => { if (mobile) e.preventDefault(); });
@@ -380,7 +381,7 @@ for (const ev of ['orientationchange']) addEventListener(ev, () => setTimeout(re
 
 // ---- menu ----
 const EMOJI: Record<string, string> = { farm: '🚜', tree: '🎄', street: '🏘️', market: '🛍️', garden: '🌲', zoo: '🦌', drive: '🚗', tower: '🗼', village: '🏡', square: '⛲', water: '⛵', castle: '🏰' };
-const APP_VERSION = '0.15.0';
+const APP_VERSION = '0.15.1';
 type TabId = 'tours' | 'people' | 'shop' | 'awards' | 'settings';
 const tabScroll: Record<string, number> = {}; let currentTab: TabId = 'tours';
 const QDESC = (q: Quality) => { const c = QUALITY[q]; return `${c.label}: up to ${c.bulbCap.toLocaleString()} bulbs drawn, ${c.shadowMap ? 'shadows ' + c.shadowMap + 'px' : 'no shadows'}, ${c.bloom ? 'glow bloom' : 'no bloom'}, ${c.npcs} wandering characters, ${Math.round(c.pixelRatio * 100)}% resolution.`; };

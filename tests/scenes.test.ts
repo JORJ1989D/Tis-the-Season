@@ -195,3 +195,13 @@ describe('play modes and looks', () => {
   });
   it('builds a display in every look', () => { for (const look of ['cozy', 'classic', 'storybook', 'claymation'] as const) { const w = buildWorld(S[2], 'low', look); expect(w.lights.count).toBeGreaterThan(200); } });
 });
+
+describe('crowd loading', () => {
+  it('walks the crowd in one at a time instead of building everything at once', async () => {
+    const { Cast } = await import('../src/cast'); const c = new Cast(); const scene = new THREE.Scene(); c.attach(scene, 'kermit-tyree-santa'); c.detail = 1; c.reset();
+    c.populate(scene, [], 150, 8, mulberry32(3)); expect(c.npcs.length).toBe(0);
+    const player = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, dir: () => new THREE.Vector3(0, 0, -1) } as any; const cam = new THREE.PerspectiveCamera();
+    c.update(0.5, 0, player, cam, [], 150, mulberry32(4)); expect(c.npcs.length).toBeLessThanOrEqual(1);
+    for (let i = 0; i < 60; i++) c.update(0.3, i, player, cam, [], 150, mulberry32(i)); expect(c.npcs.length).toBe(8);
+  }, 60000);
+});

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.1 - Walking and loading fixes
+- Fixed all 21 market displays starting the player inside a stall, which blocked all movement. The start point now always moves to the nearest open spot, and a test checks that all 101 displays are walkable from the start.
+- Wandering characters now walk in one at a time after the display appears instead of all being built during loading (full-detail characters take about 100 ms each), and only the first five use full detail.
+- In the drone flyover, any movement key or touching the stick takes over the drone.
+
 ## 0.15.0 - Claymation look
 - New Look in Settings: Claymation. Matte plasticine materials with thumbprint bump, strongly lumpy handmade shapes, saturated soft studio light and 10 fps stop-motion animation for characters, lights and scenery. This is real-time shading in the game engine, not pre-rendered Blender assets.
 

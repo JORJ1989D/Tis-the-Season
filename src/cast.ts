@@ -11,6 +11,7 @@ interface Npc { rig: Rig; id: string; x: number; z: number; tx: number; tz: numb
 /** The player's chosen character, the wandering crowd of other characters, and the first / third person / drone camera. */
 export class Cast {
   avatar: Rig | null = null; avatarId = DEFAULT_AVATAR; view: View = 'first'; private phase = { p: 0 }; private last = new THREE.Vector3(); face = 0; private vel = 0; npcs: Npc[] = []; private scene: THREE.Scene | null = null; suppress = false;
+  reset() { this.npcs = []; this.pending = []; this.buildT = 0.3; }
   attach(scene: THREE.Scene, id: string) { this.scene = scene; this.setAvatar(id); }
   detail = 1; avatarDetail = 1;
   setAvatar(id: string) { this.avatarId = id; if (!this.scene) return; if (this.avatar) this.scene.remove(this.avatar.group); this.avatar = buildCharacter(id, this.avatarDetail); this.avatar.group.visible = this.view !== 'first'; this.scene.add(this.avatar.group); }
@@ -19,11 +20,19 @@ export class Cast {
     const pool = CHARACTERS.filter(c => c.id !== this.avatarId); const free = (x: number, z: number) => obstacles.every(o => Math.abs(x - o.x) > o.hw + 1.2 || Math.abs(z - o.z) > o.hd + 1.2);
     for (let i = 0; i < count; i++) {
       let x = 0, z = 0, ok = false; for (let t = 0; t < 40 && !ok; t++) { x = (rand() * 2 - 1) * (size - 25); z = (rand() * 2 - 1) * (size - 25); ok = free(x, z) && Math.abs(x) > 5; } if (!ok) continue;
-      const c = pool[Math.floor(rand() * pool.length)]; const rig = buildCharacter(c.id, this.detail); rig.group.position.set(x, 0, z); scene.add(rig.group);
-      this.npcs.push({ rig, id: c.id, x, z, tx: x, tz: z, wait: rand() * 3, speed: 0.9 + rand() * 0.9, face: rand() * 6.28, phase: { p: rand() * 6 }, moving: 0 });
+      const c = pool[Math.floor(rand() * pool.length)];
+      this.pending.push({ id: c.id, x, z, wait: rand() * 3, speed: 0.9 + rand() * 0.9, face: rand() * 6.28, p: rand() * 6, hi: i < 5 });
     }
   }
+  /** Building a full-detail character takes ~100 ms, so the crowd walks in one at a time after the display appears. */
+  private pending: { id: string; x: number; z: number; wait: number; speed: number; face: number; p: number; hi: boolean }[] = []; private buildT = 0;
+  private spawnNext(dt: number) {
+    if (!this.pending.length || !this.scene) return; this.buildT -= dt; if (this.buildT > 0) return; const n = this.pending.shift()!; this.buildT = this.detail > 0.6 ? 0.22 : 0.05;
+    const rig = buildCharacter(n.id, n.hi ? this.detail : Math.min(this.detail, 0.55)); rig.group.position.set(n.x, 0, n.z); this.scene.add(rig.group);
+    this.npcs.push({ rig, id: n.id, x: n.x, z: n.z, tx: n.x, tz: n.z, wait: n.wait, speed: n.speed, face: n.face, phase: { p: n.p }, moving: 0 });
+  }
   update(dt: number, t: number, player: Player, camera: THREE.PerspectiveCamera, obstacles: Obstacle[], size: number, rand: () => number) {
+    this.spawnNext(dt);
     const free = (x: number, z: number) => Math.abs(x) < size - 12 && Math.abs(z) < size - 12 && obstacles.every(o => Math.abs(x - o.x) > o.hw + 0.8 || Math.abs(z - o.z) > o.hd + 0.8);
     for (const n of this.npcs) {
       if (n.wait > 0) { n.wait -= dt; n.moving = Math.max(0, n.moving - dt * 4); if (n.wait <= 0) { for (let k = 0; k < 12; k++) { const a = rand() * 6.28, d = 6 + rand() * 24; const nx = n.x + Math.cos(a) * d, nz = n.z + Math.sin(a) * d; if (free(nx, nz)) { n.tx = nx; n.tz = nz; break; } } } }
