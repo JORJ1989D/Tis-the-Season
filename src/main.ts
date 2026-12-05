@@ -9,6 +9,7 @@ import { buildWorld, type World } from './world';
 import { Player } from './player';
 import { createMinigame, MINIGAME_INFO, type Minigame } from './minigames';
 import { Music } from './music';
+import { QUALITY, QUALITIES, stepDown } from './quality';
 import { load, save, reset, totalStars, exportSave, importSave, type SaveData, type Quality } from './save';
 import { Bursts } from './fx';
 import { Tour } from './tour';
@@ -41,7 +42,7 @@ function applySettings() {
   music.setVolume(s.volume); document.body.classList.toggle('big', s.bigText); fpsEl.style.display = s.showFps ? 'block' : 'none'; quality = s.quality; resize();
 }
 function resize() {
-  if (!renderer) return; const pr = Math.min(devicePixelRatio, quality === 'high' ? 2 : quality === 'medium' ? 1.5 : 1);
+  if (!renderer) return; const cfgQ = QUALITY[quality]; const base = Math.min(devicePixelRatio, cfgQ.pixelRatio); const pr = quality === 'ultra' ? Math.max(1.25, base) : quality === 'supercomputer' ? Math.min(3, Math.max(2, devicePixelRatio) * 1.25) : base;
   renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); composer?.setSize(innerWidth, innerHeight);
 }
 addEventListener('resize', resize);
@@ -65,9 +66,9 @@ function startScene(s: SceneDef, opts: { tour?: boolean } = {}) {
   overlay.classList.remove('hidden'); overlayBox.innerHTML = `<h2>Loading ${esc(s.name)}…</h2><p>${esc(s.place)}</p>`; menu.classList.add('hidden');
   setTimeout(() => {
     try {
-      disposeWorld(); def = s; renderer.shadowMap.enabled = quality !== 'low'; renderer.shadowMap.type = THREE.PCFSoftShadowMap; world = buildWorld(s, quality); bursts = new Bursts(world.scene); music.setTrack(s.carol, s.bpm);
+      disposeWorld(); def = s; renderer.shadowMap.enabled = QUALITY[quality].shadowMap > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap; world = buildWorld(s, quality); bursts = new Bursts(world.scene); music.setTrack(s.carol, s.bpm);
       player.pos.copy(world.spawn); player.yaw = world.spawn.z > 0 ? 0 : Math.PI; player.pitch = -0.05;
-      if (quality !== 'low') { composer = new EffectComposer(renderer); composer.addPass(new RenderPass(world.scene, camera)); bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), quality === 'high' ? 0.9 : 0.65, 0.6, 0.85); composer.addPass(bloom); composer.addPass(new OutputPass()); }
+      if (QUALITY[quality].bloom > 0) { composer = new EffectComposer(renderer); composer.addPass(new RenderPass(world.scene, camera)); bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), QUALITY[quality].bloom, 0.6, 0.85); composer.addPass(bloom); composer.addPass(new OutputPass()); }
       giftsRound = new Set(data.giftsFound[s.id] ?? []); world.gifts.forEach((g, i) => { g.visible = !giftsRound.has(i); }); world.golden.visible = !data.goldenFound.includes(s.id);
       resize(); overlay.classList.add('hidden'); hud.classList.remove('hidden'); paused = false; player.lock();
       data.last = s.id; data.stats.visits[s.id] = (data.stats.visits[s.id] ?? 0) + 1; save(data); history.replaceState(null, '', '#' + s.id); document.title = `${s.name} – OneShotD`;
@@ -154,7 +155,7 @@ function showMenu(resume: boolean) {
   <div class="group"><div class="row"><span class="lab">Region</span><select id="reg" aria-label="Region">${sel(regions, region)}</select></div><div class="row"><span class="lab">Sort by</span><select id="so" aria-label="Sort">${sel(['tour', 'name', 'stars', 'country'], sort)}</select></div></div>
   <div class="hdr">Displays</div><div class="group" id="grid" role="list"></div>
   <div class="hdr">Settings</div><div class="group">
-   ${rowSel('qual', 'Graphics quality', ['low', 'medium', 'high'], S.quality)}${rowSel('dif', 'Difficulty', ['easy', 'normal', 'hard'], S.difficulty)}
+   <div class="row"><span class="lab">Graphics mode</span><select id="qual" aria-label="Graphics mode">${QUALITIES.map(q => `<option value="${q}" ${q === S.quality ? 'selected' : ''}>${QUALITY[q].label}</option>`).join('')}</select></div>${rowSel('dif', 'Difficulty', ['easy', 'normal', 'hard'], S.difficulty)}
    ${rowRange('vol', 'Volume', 0, 1, 0.05, S.volume)}${rowRange('sens', 'Mouse sensitivity', 0.3, 2.5, 0.1, S.sensitivity)}${rowRange('fov', 'Field of view', 55, 100, 1, S.fov)}
    ${sw('inv', 'Invert Y', S.invertY)}${sw('rm', 'Reduce motion', S.reducedMotion)}${sw('big', 'Larger text', S.bigText)}${sw('fps', 'Show FPS', S.showFps)}${sw('ada', 'Auto-lower quality if slow', S.adaptive)}</div>
   <div class="hdr">Controls</div><div class="group"><div class="row"><span class="rs" style="white-space:normal">WASD move · Shift run · Space jump · Mouse look · 1-5 minigames · 0 free roam · R retry · F photo · T automated tour · H help · M mute · P menu</span></div></div>
@@ -210,7 +211,7 @@ function frame(now: number) {
   if (!renderer || !world || !def) return; time += dt; fpsAcc += rawDt; fpsN++;
   if (fpsAcc > 0.5) { const fps = fpsN / fpsAcc; if (data.settings.showFps) fpsEl.textContent = `${fps.toFixed(0)} fps · ${world.lights.count} lights · ${quality}`;
     if (!paused && data.settings.adaptive && fps < 28) slowFor += fpsAcc; else slowFor = 0;
-    if (slowFor > 4 && quality !== 'low') { quality = quality === 'high' ? 'medium' : 'low'; data.settings.quality = quality; save(data); slowFor = 0; if (quality === 'low') { composer?.dispose(); composer = null; bloom = null; if (world) world.sun.castShadow = false; } resize(); toast(`Performance: quality lowered to ${quality}`); }
+    if (slowFor > 4 && quality !== 'potato') { quality = stepDown(quality); data.settings.quality = quality; save(data); slowFor = 0; const qc = QUALITY[quality]; if (qc.bloom === 0) { composer?.dispose(); composer = null; bloom = null; } if (qc.shadowMap === 0 && world) world.sun.castShadow = false; resize(); toast(`Performance: lowered to ${qc.label}. Re-enter the display for the full change.`, 3500); }
     fpsAcc = 0; fpsN = 0; }
   if (!paused) {
     const fp = tour ? tour.look : player.pos; if (world.sun.castShadow) { world.sun.position.set(fp.x - 50, 110, fp.z + 40); world.sun.target.position.set(fp.x, 0, fp.z); }
@@ -228,7 +229,7 @@ function frame(now: number) {
   }
   if (wantShot) { wantShot = false; (composer ?? { render: () => renderer.render(world!.scene, camera) }).render(); canvas.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `oneshotd-${def!.id}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); data.stats.photos++; toast('📸 Photo saved'); checkAchievements(); }); }
   const finale = now < finaleUntil; const flash = data.settings.reducedMotion ? 0 : Math.sin(time * 8) * 0.3;
-  world.lights.update(time, music.position(time), finale ? 1.5 + flash : 1); if (bloom) bloom.strength = finale ? 1.4 : quality === 'high' ? 0.9 : 0.65;
+  world.lights.update(time, music.position(time), finale ? 1.5 + flash : 1); if (bloom) bloom.strength = finale ? QUALITY[quality].bloom * 1.5 : QUALITY[quality].bloom;
   const targets = active?.targetPositions() ?? [];
   topEl.textContent = `${def.name} · ★ ${sceneStars(def.id)}/${def.minigames.length * 3} · 🎁 ${giftsRound.size}/20 · [${def.minigames.map((m, i) => `${i + 1}:${MINIGAME_INFO[m].title}${(data.stars[def!.id]?.[m] ?? 0) ? ' ✔' : ''}`).join('  ')}]`;
   goalEl.textContent = active ? active.status() + (active.best !== undefined ? ` · best ${fmt(active.best)}` : '') : 'Free exploration — press 1-' + def.minigames.length + ' to play a minigame · find gifts 🎁';

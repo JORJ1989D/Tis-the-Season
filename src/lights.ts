@@ -12,7 +12,7 @@ const SECTION_STEPS = 32; // the light show changes section every 32 music steps
 export class LightField {
   bulbs: Bulb[] = []; groups: Group[] = []; meshes: (THREE.InstancedMesh | null)[] = []; glow: THREE.Points | null = null; glowColors: Float32Array | null = null; used = new Set<number>(); private perShape: number[] = [];
   private tmp = new THREE.Object3D(); private c = new THREE.Color(); private hsl = { h: 0, s: 0, l: 0 };
-  constructor(private palette: 'warm' | 'cool' | 'multi', private rand: () => number) {}
+  constructor(private palette: 'warm' | 'cool' | 'multi', private rand: () => number, private density = 1) {}
   get count() { return this.bulbs.length; }
   /** Compatibility for tests and tools. */
   get positions() { return this.bulbs.map(b => b.p); }
@@ -24,7 +24,7 @@ export class LightField {
     const g: Group = { start: this.bulbs.length, count: 0, patterns: this.pickPattern(pattern), hue: this.hues(), phase: this.rand() * 10, speed: 0.6 + this.rand() * 1.2 };
     const gi = this.groups.length; const nTypes = 1 + Math.floor(this.rand() * 3); const types = Array.from({ length: nTypes }, () => Math.floor(this.rand() * BULB_TYPES));
     for (let i = 0; i < points.length - 1; i++) {
-      const a = points[i], b = points[i + 1]; const len = a.distanceTo(b); const n = Math.max(1, Math.floor(len / spacing));
+      const a = points[i], b = points[i + 1]; const len = a.distanceTo(b); const n = Math.max(1, Math.floor(len / (spacing / this.density)));
       for (let k = 0; k < n; k++) {
         const t = k / n; const p = a.clone().lerp(b, t); p.y -= sag * Math.sin(Math.PI * t); const type = types[g.count % nTypes]; const d = decode(type);
         const size = spacing < 0.5 ? Math.min(d.size, 1) : d.size; // dense strings use smaller bulbs so they do not overlap
@@ -45,7 +45,7 @@ export class LightField {
     for (let i = 0; i <= steps; i++) { const t = i / steps; const a = t * turns * Math.PI * 2; const rr = r * (1 - t) * 1.02; pts.push(new THREE.Vector3(x + Math.cos(a) * rr, y + t * h, z + Math.sin(a) * rr)); }
     this.string(pts, spacing * 0.6, pattern);
   }
-  rawCount = 0;
+  rawCount = 0; private frameNo = 0;
   build(scene: THREE.Scene, maxBulbs: number, glow = true) {
     this.rawCount = this.bulbs.length;
     if (this.bulbs.length > maxBulbs) { const keep = maxBulbs / this.bulbs.length; this.bulbs = this.bulbs.filter((_, i) => (i * keep) % 1 < keep); }
@@ -81,8 +81,8 @@ export class LightField {
   }
   /** beatPos is the music step position; time is seconds. */
   update(time: number, beatPos: number, intensity: number) {
-    const n = this.bulbs.length; if (!n) return; const section = Math.floor(beatPos / SECTION_STEPS); const c = this.c; const hsl = this.hsl;
-    for (let i = 0; i < n; i++) {
+    const n = this.bulbs.length; if (!n) return; this.frameNo++; const stride = n > 80000 ? 3 : n > 35000 ? 2 : 1; const section = Math.floor(beatPos / SECTION_STEPS); const c = this.c; const hsl = this.hsl;
+    for (let i = this.frameNo % stride; i < n; i += stride) {
       const b = this.bulbs[i]; const g = this.groups[b.g]; const pat = g.patterns[((section % 3) + 3) % 3]; let k = this.level(pat, g, b, i, time, beatPos);
       c.copy(b.color);
       switch (b.finish) {

@@ -5,6 +5,8 @@ import { createMinigame, MINIGAME_INFO } from '../src/minigames';
 import { mulberry32 } from '../src/rng';
 import type { SceneDef } from '../src/types';
 import * as THREE from 'three';
+import { computeSky, equatorialToWorld, jdAt, lstDeg, moonAndSun } from '../src/sky';
+import { QUALITY, QUALITIES } from '../src/quality';
 import { BULB_TYPES, decode, bulbName, shapeGeometry, SHAPES } from '../src/bulbs';
 import { PATTERNS } from '../src/lights';
 import { planTour, Tour } from '../src/tour';
@@ -32,7 +34,7 @@ describe('world generation', () => {
 });
 
 describe('save and achievements', () => {
-  it('migrates partial old saves onto defaults', () => { const d = migrate({ stars: { a: { b: 2 } }, settings: { volume: 0.2 } }); expect(d.settings.quality).toBe('medium'); expect(d.settings.volume).toBe(0.2); expect(d.stats.gifts).toBe(0); expect(d.stars.a.b).toBe(2); });
+  it('migrates partial old saves onto defaults', () => { const d = migrate({ stars: { a: { b: 2 } }, settings: { volume: 0.2 } }); expect(d.settings.quality).toBe('ultra'); expect(d.settings.volume).toBe(0.2); expect(d.stats.gifts).toBe(0); expect(d.stars.a.b).toBe(2); });
   it('ignores garbage', () => { expect(migrate(null)).toEqual(defaults()); expect(importSave('not base64 json!!')).toBeNull(); });
   it('round-trips export/import', () => { const d = defaults(); d.stats.gifts = 7; d.favorites = ['x']; expect(importSave(exportSave(d))).toEqual(d); });
   it('unlocks achievements once', () => { const d = defaults(); d.stats.minigamesWon = 10; d.stats.gifts = 25; const first = newlyUnlocked(d, 100).map(a => a.id); expect(first).toEqual(expect.arrayContaining(['first-win', 'ten-wins', 'gifts-20'])); expect(newlyUnlocked(d, 100)).toEqual([]); expect(ACHIEVEMENTS.length).toBeGreaterThanOrEqual(10); });
@@ -67,4 +69,30 @@ describe('bulb catalog and light detail', () => {
     const used = new Set<number>(); for (const s of S) { const w = buildWorld(s, 'high'); w.lights.used.forEach(t => used.add(t)); } expect(used.size).toBeGreaterThanOrEqual(900);
   }, 180000);
   it('every scene has well over 10,000 bulbs before quality thinning', () => { for (const s of S.slice(0, 20)) expect(buildWorld(s, 'low').lights.rawCount, s.id).toBeGreaterThan(10000); }, 60000);
+});
+
+describe('real night sky', () => {
+  const altOf = (lat: number, lon: number, ra: number, dec: number) => equatorialToWorld(ra, dec, lat, lstDeg(lon, jdAt(lon)));
+  it('puts Polaris about as high as the latitude in the north, and below the horizon in Sydney', () => {
+    expect(Math.abs(altOf(40.71, -74, 37.95, 89.26).altDeg - 40.71)).toBeLessThan(1.5); expect(altOf(40.71, -74, 37.95, 89.26).azDeg > 359 || altOf(40.71, -74, 37.95, 89.26).azDeg < 1).toBe(true); expect(altOf(-33.87, 151.21, 37.95, 89.26).altDeg).toBeLessThan(-30);
+  });
+  it('shows Orion rising in the east-southeast and Sirius low in the southeast from New York on Christmas Eve at 9 pm', () => {
+    const b = altOf(40.71, -74, 88.79, 7.41); expect(b.altDeg).toBeGreaterThan(30); expect(b.azDeg).toBeGreaterThan(100); expect(b.azDeg).toBeLessThan(140);
+    const s = altOf(40.71, -74, 101.287, -16.716); expect(s.altDeg).toBeGreaterThan(5); expect(s.altDeg).toBeLessThan(25);
+  });
+  it('finds the Christmas Eve 2026 moon (full, 2026-12-24) in the right place', () => { const m = moonAndSun(jdAt(-74)); expect(m.illuminated).toBeGreaterThan(0.95); expect(Math.abs(m.sunDec + 23.4)).toBeLessThan(0.5); });
+  it('computes a sky with thousands of stars, a Milky Way band and no stars far below the horizon for every scene', () => {
+    for (const s of S) { const sky = computeSky(s.lat, s.lon, 6, 3000); expect(sky.n, s.id).toBeGreaterThan(1500); expect(sky.mw.length, s.id).toBeGreaterThan(300); for (let i = 0; i < sky.n; i++) expect(sky.pos[i * 3 + 1]).toBeGreaterThan(-600 * 0.04); }
+  }, 120000);
+  it('every scene has plausible coordinates', () => { S.forEach(s => { expect(Math.abs(s.lat)).toBeLessThanOrEqual(90); expect(Math.abs(s.lon)).toBeLessThanOrEqual(180); }); });
+});
+describe('graphics modes', () => {
+  it('has six modes from potato to supercomputer that scale up monotonically', () => {
+    expect(QUALITIES).toEqual(['potato', 'low', 'medium', 'high', 'ultra', 'supercomputer']);
+    for (let i = 1; i < QUALITIES.length; i++) { const a = QUALITY[QUALITIES[i - 1]], b = QUALITY[QUALITIES[i]]; expect(b.bulbCap).toBeGreaterThan(a.bulbCap); expect(b.detail).toBeGreaterThan(a.detail); expect(b.snow).toBeGreaterThan(a.snow); expect(b.lightDensity).toBeGreaterThanOrEqual(a.lightDensity); expect(b.shadowMap).toBeGreaterThanOrEqual(a.shadowMap); }
+  });
+  it('defaults new saves to Ultra and moves old saves to Ultra once', () => { expect(defaults().settings.quality).toBe('ultra'); expect(migrate({ settings: { quality: 'medium' } }).settings.quality).toBe('ultra'); expect(migrate({ version: 2, settings: { quality: 'low' } }).settings.quality).toBe('low'); });
+  it('builds a scene in every mode, with more detail and bulbs as the mode goes up', () => {
+    const counts = QUALITIES.map(q => { const w = buildWorld(S[4], q); return w.lights.rawCount; }); for (let i = 1; i < counts.length; i++) expect(counts[i]).toBeGreaterThan(counts[i - 1] * 0.95);
+  }, 180000);
 });
