@@ -1,13 +1,13 @@
 const KEY = 'oneshotd-save-v1';
 import type { Quality } from './quality';
 export type { Quality } from './quality';
-export interface Settings { quality: Quality; volume: number; sensitivity: number; fov: number; invertY: boolean; difficulty: 'easy' | 'normal' | 'hard'; reducedMotion: boolean; showFps: boolean; adaptive: boolean; bigText: boolean; mobile: 'auto' | 'on' | 'off'; avatar: string }
+export interface Settings { quality: Quality; volume: number; sensitivity: number; fov: number; invertY: boolean; difficulty: 'easy' | 'normal' | 'hard'; reducedMotion: boolean; showFps: boolean; adaptive: boolean; bigText: boolean; mobile: 'auto' | 'on' | 'off'; avatar: string; showMinimap: boolean; showCompass: boolean; crosshair: boolean; hudScale: number; reduceTransparency: boolean; boldText: boolean; defaultView: 'first' | 'third' | 'drone'; haptics: boolean }
 export interface Stats { playSeconds: number; gifts: number; golden: number; minigamesWon: number; throws: number; photos: number; visits: Record<string, number> }
 export interface SaveData { version: number; mobileSetupDone: boolean; stars: Record<string, Record<string, number>>; best: Record<string, number>; giftsFound: Record<string, number[]>; goldenFound: string[]; achievements: string[]; favorites: string[]; last: string | null; tutorialDone: boolean; stats: Stats; settings: Settings }
 
 export const defaults = (): SaveData => ({ version: 3, mobileSetupDone: false, stars: {}, best: {}, giftsFound: {}, goldenFound: [], achievements: [], favorites: [], last: null, tutorialDone: false,
   stats: { playSeconds: 0, gifts: 0, golden: 0, minigamesWon: 0, throws: 0, photos: 0, visits: {} },
-  settings: { quality: 'ultra', volume: 0.5, sensitivity: 1, fov: 70, invertY: false, difficulty: 'normal', reducedMotion: false, showFps: false, adaptive: true, bigText: false, mobile: 'auto', avatar: 'kermit-tyree-santa' } });
+  settings: { quality: 'ultra', volume: 0.5, sensitivity: 1, fov: 70, invertY: false, difficulty: 'normal', reducedMotion: false, showFps: false, adaptive: true, bigText: false, mobile: 'auto', avatar: 'kermit-tyree-santa', showMinimap: true, showCompass: true, crosshair: true, hudScale: 1, reduceTransparency: false, boldText: false, defaultView: 'first', haptics: true } });
 
 /** Merge unknown stored data over defaults so old saves keep working as fields are added. */
 export function migrate(raw: unknown): SaveData {

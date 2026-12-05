@@ -159,3 +159,8 @@ Each item below is implemented in the code. Many are small. Items 18 to 22 were 
 - V key (or the eye button on phones) cycles first person (still the default), third person and drone view. The camera orbits with the look controls.
 - Characters have a walking, idle and jumping animation (swinging legs and arms, head turns, tail wag, wheels that spin, floating ghosts) and always stand on the map floor. Other characters wander each display (0 on Potato up to 24 on Supercomputer, max 6 on phones).
 - Characters are procedural low-poly tributes built from public descriptions, not copies of the original puppets or art.
+
+## 0.10.0: iPhone-style menus and 100 UI improvements
+- Tabbed menu with bottom tab bar, collapsing large titles, chips, search with clear and cancel, cards, stat grid, grouped settings with footers, iOS alerts and sheets, compass, notification toasts, loading spinner and more. See docs/UI_IMPROVEMENTS.md for the numbered list.
+- Settings added: minimap, compass, crosshair, HUD size, reduce transparency, bold text, starting camera, haptics.
+- Square corners everywhere, verified by a computed-style check of every element in the menu, dialogs and HUD.

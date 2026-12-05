@@ -12,7 +12,7 @@ import { Music } from './music';
 import { detectDevice, SILENT_WAV } from './device';
 import { LightField } from './lights';
 import { QUALITY, QUALITIES, stepDown } from './quality';
-import { load, save, reset, totalStars, exportSave, importSave, type SaveData, type Quality } from './save';
+import { load, save, reset, defaults, totalStars, exportSave, importSave, type SaveData, type Quality } from './save';
 import { Bursts } from './fx';
 import { Tour } from './tour';
 import { Cast, VIEW_LABEL } from './cast';
@@ -46,7 +46,7 @@ let chShow: Show = 'rudolph'; const cast = new Cast(); let castRand = mulberry32
 
 function applySettings() {
   const s = data.settings; mobile = s.mobile === 'on' || (s.mobile === 'auto' && device.isMobile); document.body.classList.toggle('mobile', mobile); document.body.classList.toggle('touch', mobile); LightField.perFrame = mobile ? 12000 : 30000; player.sensitivity = s.sensitivity; player.invertY = s.invertY; player.reducedMotion = s.reducedMotion; camera.fov = s.fov; camera.updateProjectionMatrix();
-  music.setVolume(s.volume); document.body.classList.toggle('big', s.bigText); fpsEl.style.display = s.showFps ? 'block' : 'none'; quality = s.quality; resize();
+  music.setVolume(s.volume); document.body.classList.toggle('big', s.bigText); document.body.classList.toggle('bold', s.boldText); document.body.classList.toggle('notrans', s.reduceTransparency); document.body.classList.toggle('nomap', !s.showMinimap); document.body.classList.toggle('nocompass', !s.showCompass); document.body.classList.toggle('nocross', !s.crosshair); document.body.classList.toggle('calm', s.reducedMotion); document.documentElement.style.setProperty('--hud', String(s.hudScale)); fpsEl.style.display = s.showFps ? 'block' : 'none'; quality = s.quality; resize();
 }
 function resize() {
   if (!renderer) return; const cfgQ = QUALITY[quality]; const base = Math.min(devicePixelRatio, cfgQ.pixelRatio); const pr = quality === 'ultra' ? Math.max(1.25, base) : quality === 'supercomputer' ? Math.min(3, Math.max(2, devicePixelRatio) * 1.25) : base;
@@ -56,7 +56,7 @@ addEventListener('resize', resize);
 renderer && (renderer.toneMapping = THREE.ACESFilmicToneMapping, renderer.toneMappingExposure = 1.05);
 
 let toastTimer = 0;
-function toast(s: string, ms = 1900) { toastEl.textContent = s; toastEl.style.opacity = '1'; toastEl.classList.add('on'); clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { toastEl.style.opacity = '0'; toastEl.classList.remove('on'); }, ms); }
+function toast(s: string, ms = 1900) { toastEl.innerHTML = `<span class="tn"><i>🎄</i> OneShotD · now</span><span class="tm">${esc(s)}</span>`; toastEl.style.opacity = '1'; toastEl.classList.add('on'); clearTimeout(toastTimer); toastTimer = window.setTimeout(() => { toastEl.style.opacity = '0'; toastEl.classList.remove('on'); }, ms); }
 const sceneStars = (id: string) => Object.values(data.stars[id] ?? {}).reduce((a, b) => a + b, 0);
 const sceneDone = (s: SceneDef) => s.minigames.every(m => (data.stars[s.id]?.[m] ?? 0) > 0);
 const doneCount = () => scenes.filter(sceneDone).length;
@@ -67,17 +67,18 @@ function checkAchievements() { newlyUnlocked(data, scenes.length).forEach(a => t
 player.onStep = () => music.sfx('step');
 
 // ---- scene lifecycle ----
+const TIPS = ['Tip: press V (or the 👁 button) for third person and drone view.', 'Tip: press T for an automated tour of the landmarks.', 'Tip: open the Characters tab to walk around as your favorite character.', 'Tip: collect gifts for stars, and find the golden gift in every display.', 'Tip: lower the graphics mode in Settings if the game feels slow.', 'Tip: tap the 🎮 button for minigames on a phone.'];
 function disposeWorld() { active?.dispose(); active = null; composer?.dispose(); composer = null; bloom = null; if (world) { world.dispose(); world.lights.dispose(); } world = null; }
 function startScene(s: SceneDef, opts: { tour?: boolean } = {}) {
   if (!renderer) return; music.init(); music.ctx?.resume();
-  overlay.classList.remove('hidden'); overlayBox.innerHTML = `<h2>Loading ${esc(s.name)}…</h2><p>${esc(s.place)}</p>`; menu.classList.add('hidden');
+  overlay.classList.remove('hidden'); overlayBox.innerHTML = `<div class="spin" role="progressbar" aria-label="Loading">${'<i></i>'.repeat(12)}</div><h2>${esc(s.name)}</h2><p>${esc(s.place)}</p><div class="lbar"><i></i></div><p class="tip">${TIPS[Math.floor(Math.random() * TIPS.length)]}</p>`; menu.classList.add('hidden');
   setTimeout(() => {
     try {
       disposeWorld(); def = s; renderer.shadowMap.enabled = QUALITY[quality].shadowMap > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap; world = buildWorld(s, quality); bursts = new Bursts(world.scene); music.setTrack(s.carol, s.bpm);
       player.pos.copy(world.spawn); player.yaw = world.spawn.z > 0 ? 0 : Math.PI; player.pitch = -0.05;
       if (QUALITY[quality].bloom > 0) { composer = new EffectComposer(renderer); composer.addPass(new RenderPass(world.scene, camera)); bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), QUALITY[quality].bloom, 0.6, 0.85); composer.addPass(bloom); composer.addPass(new OutputPass()); }
       giftsRound = new Set(data.giftsFound[s.id] ?? []); world.gifts.forEach((g, i) => { g.visible = !giftsRound.has(i); }); world.golden.visible = !data.goldenFound.includes(s.id);
-      cast.npcs = []; cast.attach(world.scene, data.settings.avatar); castRand = mulberry32(s.seed + 5); cast.populate(world.scene, world.obstacles, world.size, Math.min(QUALITY[quality].npcs, mobile ? 6 : 99), castRand);
+      cast.npcs = []; cast.view = data.settings.defaultView; cast.attach(world.scene, data.settings.avatar); document.body.classList.toggle('view-other', cast.view !== 'first'); castRand = mulberry32(s.seed + 5); cast.populate(world.scene, world.obstacles, world.size, Math.min(QUALITY[quality].npcs, mobile ? 6 : 99), castRand);
       resize(); overlay.classList.add('hidden'); hud.classList.remove('hidden'); paused = false; player.lock(); void wakeLock();
       data.last = s.id; data.stats.visits[s.id] = (data.stats.visits[s.id] ?? 0) + 1; save(data); history.replaceState(null, '', '#' + s.id); document.title = `${s.name} – OneShotD`;
       if (opts.tour) beginTour(); else { toast(`${s.name} — ${s.place}`); if (!data.tutorialDone) tutorial(); }
@@ -89,7 +90,7 @@ function tutorial() {
   data.tutorialDone = true; save(data); const steps = mobile ? ['Left stick to move, drag the right side to look', 'Collect the floating gifts. Tap 🎮 to start a minigame', 'The arrow and minimap point to your objective. 🎥 starts an automated tour'] : ['WASD to walk, mouse to look, Shift to run, Space to jump', 'Collect the floating gifts. Press 1–' + (def?.minigames.length ?? 4) + ' to start a minigame', 'The arrow and minimap point to your objective. H shows all controls'];
   steps.forEach((t, i) => setTimeout(() => toast(t, 3500), 2500 + i * 4200));
 }
-function cycleView() { const v = cast.cycle(); toast(`📷 ${VIEW_LABEL[v]}${v === 'first' ? '' : ' · ' + (CHARACTERS.find(c => c.id === cast.avatarId)?.name ?? '')}`, 2200); }
+function cycleView() { const v = cast.cycle(); document.body.classList.toggle('view-other', v !== 'first'); toast(`📷 ${VIEW_LABEL[v]}${v === 'first' ? '' : ' · ' + (CHARACTERS.find(c => c.id === cast.avatarId)?.name ?? '')}`, 2200); }
 function startMinigame(i: number) {
   if (!world || !def || !def.minigames[i]) return; active?.dispose(); const id = def.minigames[i];
   active = createMinigame(id, { world, player, scene: world.scene, camera, beatPos: () => music.position(performance.now() / 1000), toast, seed: def.seed, level: def.index, timeScale: timeScale(), burst: (p, c) => bursts?.burst(p, c), sfx: k => music.sfx(k) });
@@ -119,6 +120,9 @@ function chargeRelease() { if (!downAt) return; const power = Math.min(1.6, (per
 addEventListener('mousedown', e => { if (mobile || paused || !world || e.target !== canvas) return; if (!player.locked) { player.lock(); return; } chargeStart(); });
 addEventListener('mouseup', () => { if (mobile || paused || !world) return; chargeRelease(); });
 addEventListener('keydown', e => {
+  if (e.key === '/' && !menu.classList.contains('hidden') && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') { e.preventDefault(); (document.getElementById(currentTab === 'people' ? 'cq' : 'q') as HTMLInputElement | null)?.focus(); return; }
+  if (e.code === 'Escape' && !menu.classList.contains('hidden') && def && world) { menu.classList.add('hidden'); hud.classList.remove('hidden'); paused = false; player.lock(); return; }
+  if (e.code === 'Escape' && !$('alert').classList.contains('hidden')) { $('alert').classList.add('hidden'); return; }
   if (e.code === 'KeyM') { toast(music.toggleMute() ? '🔇 Muted' : '🔊 Sound on'); return; }
   if (e.code === 'F3') { e.preventDefault(); data.settings.showFps = !data.settings.showFps; applySettings(); save(data); return; }
   if (!world || paused) return;
@@ -130,7 +134,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyR' && active) { const idx = def!.minigames.indexOf(active.id); startMinigame(idx); }
   if (e.code === 'KeyF') takePhoto();
   if (e.code === 'KeyH') help();
-  if (e.code === 'KeyP') showMenu(true);
+  if (e.code === 'KeyP' || e.code === 'Escape') showMenu(true);
 });
 function help() { overlay.classList.remove('hidden'); overlayBox.innerHTML = mobile ? `<h2>Touch controls</h2><div class="sheet"><p>Left stick: move (push to the edge to run)<br/>Drag the right side of the screen: look around<br/>Act: throw (hold to charge), photograph, or hit the beat<br/>Jump and Run buttons · 👁 first person, third person or drone view · 🎮 pick a minigame · 🎥 automated tour · 📷 photo · ↻ retry · ☰ menu<br/>Tip: add this page to your Home Screen for full screen</p></div><button id="closeHelp">Done</button>` : `<h2>Controls</h2><div class="sheet"><p>WASD / arrows move · Shift run · Space jump · Mouse look<br/>1–5 start minigame · 0 free roam · R restart minigame · T automated landmark tour (←/→ skip, T exits)<br/>Hold click to charge a snowball · F photo (saved as PNG) · M mute · F3 fps · P menu<br/>Gamepad: sticks move/look · A jump · B run · RT act<br/>Touch: left stick, drag right side to look, Jump/Act buttons</p></div><button id="closeHelp">Done</button>`; $('closeHelp').onclick = () => overlay.classList.add('hidden'); }
 document.addEventListener('pointerlockchange', () => { if (!player.locked && world && !paused && !mobile) { endTour(false); showMenu(true); } });
@@ -175,63 +179,125 @@ for (const ev of ['orientationchange']) addEventListener(ev, () => setTimeout(re
 
 // ---- menu ----
 const EMOJI: Record<string, string> = { farm: '🚜', tree: '🎄', street: '🏘️', market: '🛍️', garden: '🌲', zoo: '🦌', drive: '🚗', tower: '🗼', village: '🏡', square: '⛲', water: '⛵', castle: '🏰' };
+const APP_VERSION = '0.10.0';
+type TabId = 'tours' | 'people' | 'awards' | 'settings';
+const tabScroll: Record<string, number> = {}; let currentTab: TabId = 'tours';
+const QDESC = (q: Quality) => { const c = QUALITY[q]; return `${c.label}: up to ${c.bulbCap.toLocaleString()} bulbs drawn, ${c.shadowMap ? 'shadows ' + c.shadowMap + 'px' : 'no shadows'}, ${c.bloom ? 'glow bloom' : 'no bloom'}, ${c.npcs} wandering characters, ${Math.round(c.pixelRatio * 100)}% resolution.`; };
 function showMenu(resume: boolean) {
-  endTour(false); paused = true; downAt = 0; chargeEl.style.display = 'none'; hud.classList.add('hidden'); overlay.classList.add('hidden'); menu.classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock();
-  const regions = ['All', ...Array.from(new Set(scenes.map(s => s.region)))]; let region = 'All', q = '', status = 'all', sort = 'tour';
+  endTour(false); paused = true; downAt = 0; chargeEl.style.display = 'none'; hud.classList.add('hidden'); overlay.classList.add('hidden'); menu.classList.remove('hidden'); menu.classList.remove('enter'); void menu.offsetWidth; menu.classList.add('enter'); if (document.pointerLockElement) document.exitPointerLock();
+  const regions = ['All', ...Array.from(new Set(scenes.map(s => s.region)))]; let region = 'All', q = '', status = 'all', sort = 'tour', cq = '';
   const S = data.settings; const hue = { warm: '#ff9f0a', cool: '#0a84ff', multi: '#bf5af2' };
+  const showHue: Record<Show, string> = { farm: '#30d158', rudolph: '#ff453a', toy: '#ff9f0a', otter: '#64d2ff', carol: '#bf5af2', story: '#ffd60a' };
   const sel = (opts: string[], cur: string) => opts.map(o => `<option ${o === cur ? 'selected' : ''}>${o}</option>`).join('');
-  const sw = (id: string, label: string, on: boolean) => `<div class="row"><span class="lab">${label}</span><input class="ios" id="${id}" type="checkbox" ${on ? 'checked' : ''} aria-label="${label}"/></div>`;
+  const sw = (id: string, label: string, on: boolean) => `<div class="row"><span class="lab">${label}</span><input class="ios" id="${id}" type="checkbox" role="switch" ${on ? 'checked' : ''} aria-label="${label}"/></div>`;
   const rowSel = (id: string, label: string, opts: string[], cur: string) => `<div class="row"><span class="lab">${label}</span><select id="${id}" aria-label="${label}">${sel(opts, cur)}</select></div>`;
-  const rowRange = (id: string, label: string, min: number, max: number, step: number, v: number) => `<div class="row"><span class="lab">${label}</span><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${v}" aria-label="${label}"/></div>`;
-  menu.innerHTML = `<div class="nav"><div class="status"><span>OneShotD</span><span id="clock"></span></div><h1>Light Tours</h1><div class="sub" id="summary"></div><div class="prog"><i id="progBar"></i></div></div>
+  const rowRange = (id: string, label: string, min: number, max: number, step: number, v: number, unit = '') => `<div class="row"><span class="lab">${label}</span><span class="val" id="${id}-v">${v}${unit}</span><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${v}" aria-label="${label}"/></div>`;
+  const foot = (t: string, id = '') => `<div class="foot" ${id ? `id="${id}"` : ''}>${t}</div>`;
+  const tabs: { id: TabId; label: string; icon: string }[] = [{ id: 'tours', label: 'Tours', icon: '🎄' }, { id: 'people', label: 'Characters', icon: '🎭' }, { id: 'awards', label: 'Awards', icon: '🏆' }, { id: 'settings', label: 'Settings', icon: '⚙️' }];
+  const TITLE: Record<TabId, string> = { tours: 'Light Tours', people: 'Characters', awards: 'Awards', settings: 'Settings' };
+  const lastScene = scenes.find(s => s.id === data.last); const curChar = CHARACTERS.find(c => c.id === S.avatar) ?? CHARACTERS[0];
+  menu.innerHTML = `<div class="nav" id="nav"><div class="status"><span>OneShotD</span><span class="grab"></span><span id="clock"></span></div><div class="inline" id="inlineTitle">${TITLE[currentTab]}</div><h1 id="bigTitle">${TITLE[currentTab]}</h1><div class="sub" id="summary"></div><div class="prog"><i id="progBar"></i></div></div>
   <div class="wrap">
-  <div class="btnrow">${resume && def ? '<button id="resume">Resume</button><button class="sec" id="tourHere">Tour this display</button>' : ''}${data.last && scenes.find(s => s.id === data.last) ? '<button class="sec" id="cont">Continue last tour</button>' : ''}<button class="sec" id="rand">Random display</button></div>
-  <div class="search"><span style="color:var(--t3)">⌕</span><input id="q" placeholder="Search" aria-label="Search displays"/></div>
-  <div class="seg" id="seg">${['all', 'incomplete', 'complete', 'favorites'].map(s => `<button data-st="${s}" class="${s === 'all' ? 'on' : ''}">${s === 'incomplete' ? 'To do' : s === 'complete' ? 'Done' : s === 'favorites' ? 'Favorites' : 'All'}</button>`).join('')}</div>
-  <div class="group"><div class="row"><span class="lab">Region</span><select id="reg" aria-label="Region">${sel(regions, region)}</select></div><div class="row"><span class="lab">Sort by</span><select id="so" aria-label="Sort">${sel(['tour', 'name', 'stars', 'country'], sort)}</select></div></div>
-  <div class="hdr">Displays</div><div class="group" id="grid" role="list"></div>
-  <div class="hdr">Your character</div><div class="group"><div class="row"><span class="lab">Show</span><select id="chshow" aria-label="Character show">${(Object.keys(SHOWS) as Show[]).map(k => `<option value="${k}" ${k === chShow ? 'selected' : ''}>${SHOWS[k]}</option>`).join('')}</select></div></div><div class="group" id="chars" role="list"></div><div class="rs" style="padding:6px 16px">Press V (or the 👁 button) to switch between first person, third person and drone view.</div>
-  <div class="hdr">Settings</div><div class="group">
-   <div class="row"><span class="lab">Graphics mode</span><select id="qual" aria-label="Graphics mode">${QUALITIES.map(q => `<option value="${q}" ${q === S.quality ? 'selected' : ''}>${QUALITY[q].label}</option>`).join('')}</select></div>${rowSel('dif', 'Difficulty', ['easy', 'normal', 'hard'], S.difficulty)}
-   ${rowRange('vol', 'Volume', 0, 1, 0.05, S.volume)}${rowRange('sens', 'Look sensitivity', 0.3, 2.5, 0.1, S.sensitivity)}${rowRange('fov', 'Field of view', 55, 100, 1, S.fov)}
-   ${rowSel('mob', 'Mobile mode (touch controls)', ['auto', 'on', 'off'], S.mobile)}${sw('inv', 'Invert Y', S.invertY)}${sw('rm', 'Reduce motion', S.reducedMotion)}${sw('big', 'Larger text', S.bigText)}${sw('fps', 'Show FPS', S.showFps)}${sw('ada', 'Auto-lower quality if slow', S.adaptive)}</div>
-  <div class="hdr">Controls</div><div class="group"><div class="row"><span class="rs" style="white-space:normal">WASD move · Shift run · Space jump · Mouse look · V camera view · 1-5 minigames · 0 free roam · R retry · F photo · T automated tour · H help · M mute · P menu</span></div></div>
-  <div class="hdr">Achievements</div><div class="group" id="ach"></div>
-  <div class="hdr">Stats</div><div class="group" id="stats"></div>
-  <div class="hdr">Save data</div><div class="btnrow"><button class="sec" id="exp">Copy save code</button><button class="sec" id="imp">Import save code</button><button class="danger" id="rst">Reset progress</button></div><textarea id="code" class="hidden" rows="3"></textarea></div>`;
+  <section class="tab" id="tab-tours" role="tabpanel">
+   <div class="btnrow">${resume && def ? '<button id="resume">Resume</button><button class="sec" id="tourHere">Tour this display</button>' : ''}<button class="sec" id="rand">🎲 Random display</button></div>
+   ${lastScene ? `<div class="card" id="cont" tabindex="0" role="button"><div class="ico" style="background:${hue[lastScene.palette]}">${EMOJI[lastScene.archetype] ?? '🎄'}</div><div class="rt"><div class="rs cap">Continue</div><div class="rn">${esc(lastScene.name)}</div><div class="rs">${esc(lastScene.place)} · ★ ${sceneStars(lastScene.id)}/${lastScene.minigames.length * 3}</div></div><span class="chev">›</span></div>` : ''}
+   <div class="searchrow"><div class="search"><span class="mag">⌕</span><input id="q" type="search" placeholder="Search displays" aria-label="Search displays" autocomplete="off"/><button class="clr hidden" id="qclr" aria-label="Clear search">✕</button></div><button class="txt hidden" id="qcancel">Cancel</button></div>
+   <div class="seg" id="seg" role="tablist">${['all', 'incomplete', 'complete', 'favorites'].map(x => `<button role="tab" data-st="${x}" class="${x === 'all' ? 'on' : ''}">${x === 'incomplete' ? 'To do' : x === 'complete' ? 'Done' : x === 'favorites' ? 'Favorites' : 'All'}</button>`).join('')}</div>
+   <div class="chips" id="regChips">${regions.map(r => `<button class="chip ${r === 'All' ? 'on' : ''}" data-reg="${r}">${r}</button>`).join('')}</div>
+   <div class="group"><div class="row"><span class="lab">Sort by</span><select id="so" aria-label="Sort">${sel(['tour', 'name', 'stars', 'country', 'difficulty'], sort)}</select></div></div>
+   <div class="hdr" id="gridHdr">Displays</div><div class="group" id="grid" role="list"></div>
+  </section>
+  <section class="tab hidden" id="tab-people" role="tabpanel">
+   <div class="card static"><div class="ico big" style="background:${showHue[curChar.show]}">🎭</div><div class="rt"><div class="rs cap">You are playing as</div><div class="rn" id="curName">${esc(curChar.name)}</div><div class="rs" id="curAbout">${esc(SHOWS[curChar.show])}</div></div></div>
+   <div class="btnrow"><button class="sec" id="randChar">🎲 Random character</button></div>
+   <div class="searchrow"><div class="search"><span class="mag">⌕</span><input id="cq" type="search" placeholder="Search ${CHARACTERS.length} characters" aria-label="Search characters" autocomplete="off"/><button class="clr hidden" id="cqclr" aria-label="Clear search">✕</button></div></div>
+   <div class="chips" id="showChips">${(Object.keys(SHOWS) as Show[]).map(k => `<button class="chip ${k === chShow ? 'on' : ''}" data-show="${k}">${SHOWS[k].replace(/ \(1964\)/, '')} · ${CHARACTERS.filter(c => c.show === k).length}</button>`).join('')}</div>
+   <div class="hdr" id="chHdr">Characters</div><div class="group" id="chars" role="list"></div>
+   ${foot('Press V (or the 👁 button on a phone) to cycle first person, third person and drone view. These are stylized low-poly tributes built from public descriptions.')}
+  </section>
+  <section class="tab hidden" id="tab-awards" role="tabpanel">
+   <div class="statgrid" id="stats"></div>
+   <div class="hdr" id="achHdr">Achievements</div><div class="group" id="ach"></div>
+  </section>
+  <section class="tab hidden" id="tab-settings" role="tabpanel">
+   <div class="hdr">Graphics</div><div class="group">
+    <div class="row"><span class="lab">Graphics mode</span><select id="qual" aria-label="Graphics mode">${QUALITIES.map(x => `<option value="${x}" ${x === S.quality ? 'selected' : ''}>${QUALITY[x].label}</option>`).join('')}</select></div>
+    ${rowRange('fov', 'Field of view', 55, 100, 1, S.fov, '°')}${sw('ada', 'Auto-lower quality if slow', S.adaptive)}${sw('fps', 'Show FPS', S.showFps)}</div>${foot(QDESC(S.quality), 'qfoot')}
+   <div class="hdr">Audio</div><div class="group">${rowRange('vol', 'Volume', 0, 1, 0.05, S.volume)}</div>${foot('Press M in game to mute.')}
+   <div class="hdr">Controls</div><div class="group">${rowRange('sens', 'Look sensitivity', 0.3, 2.5, 0.1, S.sensitivity, '×')}${sw('inv', 'Invert Y', S.invertY)}${rowSel('mob', 'Mobile mode (touch controls)', ['auto', 'on', 'off'], S.mobile)}${rowSel('dview', 'Starting camera', ['first', 'third', 'drone'], S.defaultView)}${sw('hap', 'Haptics (on devices that support it)', S.haptics)}${rowSel('dif', 'Difficulty', ['easy', 'normal', 'hard'], S.difficulty)}</div>${foot('Auto turns on touch controls for phones and tablets. iPhone Safari does not allow web pages to vibrate, so haptics only work on Android.')}
+   <div class="hdr">Interface</div><div class="group">${sw('map', 'Show minimap', S.showMinimap)}${sw('cmp', 'Show compass', S.showCompass)}${sw('crs', 'Show crosshair', S.crosshair)}${rowRange('hs', 'HUD size', 0.8, 1.4, 0.05, S.hudScale, '×')}</div>
+   <div class="hdr">Accessibility</div><div class="group">${sw('rm', 'Reduce motion', S.reducedMotion)}${sw('rt', 'Reduce transparency', S.reduceTransparency)}${sw('big', 'Larger text', S.bigText)}${sw('bold', 'Bold text', S.boldText)}</div>${foot('Reduce transparency swaps frosted glass for solid panels. Reduce motion shortens screen transitions and camera bob.')}
+   <div class="hdr">Keyboard</div><div class="group">${[['WASD / arrows', 'Move'], ['Shift', 'Run'], ['Space', 'Jump'], ['V', 'Camera view'], ['1–5 / 0', 'Minigames / free roam'], ['R', 'Retry minigame'], ['F', 'Photo'], ['T', 'Automated tour'], ['H', 'Help'], ['M', 'Mute'], ['P or Esc', 'Menu']].map(([k, t]) => `<div class="row static"><span class="lab">${t}</span><span class="val kbd">${k}</span></div>`).join('')}</div>
+   <div class="hdr">Save data</div><div class="group"><div class="row" id="exp"><span class="lab" style="color:var(--blue)">Copy save code</span></div><div class="row" id="imp"><span class="lab" style="color:var(--blue)">Import save code</span></div><div class="row" id="defs"><span class="lab" style="color:var(--blue)">Restore default settings</span></div><div class="row" id="rst"><span class="lab" style="color:var(--red)">Reset all progress</span></div></div><textarea id="code" class="hidden" rows="3"></textarea>${foot(`Stored on this device: ${(exportSave(data).length / 1024).toFixed(1)} KB.`)}
+   <div class="hdr">About</div><div class="group"><div class="row static"><span class="lab">Version</span><span class="val">${APP_VERSION}</span></div><div class="row" id="whatsnew"><span class="lab">What’s new</span><span class="chev">›</span></div><div class="row static"><span class="lab">Displays · Characters</span><span class="val">${scenes.length} · ${CHARACTERS.length}</span></div></div>${foot('Stylized fan recreations, not surveyed replicas. Character models are tributes built from public descriptions. Star data: d3-celestial.')}
+  </section>
+  </div>
+  <nav class="tabbar" id="tabbar" role="tablist">${tabs.map(t => `<button role="tab" data-tab="${t.id}" aria-selected="${t.id === currentTab}" class="${t.id === currentTab ? 'on' : ''}"><span class="ti">${t.icon}</span><span class="tl">${t.label}</span>${t.id === 'awards' && data.achievements.length ? `<i class="bdg">${data.achievements.length}</i>` : ''}</button>`).join('')}</nav>`;
   const clock = () => { const d = new Date(); $('clock').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }; clock();
   const grid = $('grid');
+  const row = (s: SceneDef) => { const st = sceneStars(s.id), mx = s.minigames.length * 3; return `<div class="row" role="listitem" tabindex="0" data-id="${s.id}" title="${esc(s.description)}"><div class="ico" style="background:${hue[s.palette]}">${EMOJI[s.archetype] ?? '🎄'}</div><div class="rt"><div class="rn">${s.index}. ${esc(s.name)}${s.id === 'kermit-tyree-farm' ? '<i class="new">NEW</i>' : ''}${s.id === data.last ? '<i class="new gray">LAST</i>' : ''}</div><div class="rs">${esc(s.place)}, ${esc(s.country)} · level ${s.difficulty}</div><div class="rs">${sceneDone(s) ? '<b class="ok">✔ Complete</b> · ' : ''}★ ${st}/${mx} · 🎁 ${(data.giftsFound[s.id] ?? []).length}/20${data.goldenFound.includes(s.id) ? ' 🌟' : ''}</div><div class="pbar"><i style="width:${Math.round(st / mx * 100)}%"></i></div></div><button class="tourbtn" data-tour="${s.id}" aria-label="Automated tour of ${esc(s.name)}">Tour</button><button class="fav" data-fav="${s.id}" aria-label="Favorite">${data.favorites.includes(s.id) ? '★' : '☆'}</button><span class="chev">›</span></div>`; };
   const renderGrid = () => {
     let list = scenes.filter(s => (region === 'All' || s.region === region) && (s.name + ' ' + s.place + ' ' + s.country).toLowerCase().includes(q.toLowerCase()) && (status === 'all' || (status === 'complete' ? sceneDone(s) : status === 'incomplete' ? !sceneDone(s) : data.favorites.includes(s.id))));
-    if (sort === 'name') list = [...list].sort((a, b) => a.name.localeCompare(b.name)); else if (sort === 'stars') list = [...list].sort((a, b) => sceneStars(b.id) - sceneStars(a.id)); else if (sort === 'country') list = [...list].sort((a, b) => a.country.localeCompare(b.country));
-    grid.innerHTML = list.map(s => `<div class="row" role="listitem" tabindex="0" data-id="${s.id}" title="${esc(s.description)}"><div class="ico" style="background:${hue[s.palette]}">${EMOJI[s.archetype] ?? '🎄'}</div><div class="rt"><div class="rn">${s.index}. ${esc(s.name)}</div><div class="rs">${esc(s.place)}, ${esc(s.country)} · lvl ${s.difficulty}</div><div class="rs">${sceneDone(s) ? '✔ Complete · ' : ''}★ ${sceneStars(s.id)}/${s.minigames.length * 3} · 🎁 ${(data.giftsFound[s.id] ?? []).length}/20${data.goldenFound.includes(s.id) ? ' 🌟' : ''} · ${s.minigames.length} minigames</div></div><button class="tourbtn" data-tour="${s.id}">Tour</button><button class="fav" data-fav="${s.id}" aria-label="Favorite">${data.favorites.includes(s.id) ? '★' : '☆'}</button><span class="chev">›</span></div>`).join('') || '<div class="row"><span class="rs">No displays match.</span></div>';
-    grid.querySelectorAll<HTMLElement>('.row').forEach(c => { const go = () => startScene(scenes.find(s => s.id === c.dataset.id)!); c.onclick = go; c.onkeydown = e => { if (e.key === 'Enter') go(); }; });
-    grid.querySelectorAll<HTMLElement>('.tourbtn').forEach(b => (b.onclick = e => { e.stopPropagation(); startScene(scenes.find(s => s.id === b.dataset.tour)!, { tour: true }); }));
-    grid.querySelectorAll<HTMLElement>('.fav').forEach(b => (b.onclick = e => { e.stopPropagation(); const id = b.dataset.fav!; data.favorites = data.favorites.includes(id) ? data.favorites.filter(x => x !== id) : [...data.favorites, id]; save(data); renderGrid(); }));
+    if (sort === 'name') list = [...list].sort((a, b) => a.name.localeCompare(b.name)); else if (sort === 'stars') list = [...list].sort((a, b) => sceneStars(b.id) - sceneStars(a.id)); else if (sort === 'country') list = [...list].sort((a, b) => a.country.localeCompare(b.country)); else if (sort === 'difficulty') list = [...list].sort((a, b) => a.difficulty - b.difficulty);
+    $('gridHdr').textContent = `Displays · ${list.length}${q ? ` matching “${q}”` : ''}`;
+    grid.innerHTML = list.map(row).join('') || `<div class="empty"><div class="eico">🔍</div><div class="rn">No displays match</div><div class="rs">Try a different search or filter.</div><button class="sec" id="resetFilters">Clear filters</button></div>`;
+    grid.querySelectorAll<HTMLElement>('.row').forEach(c => { const go = () => { haptic(); startScene(scenes.find(s => s.id === c.dataset.id)!); }; c.onclick = go; c.onkeydown = e => { if (e.key === 'Enter') go(); }; });
+    grid.querySelectorAll<HTMLElement>('.tourbtn').forEach(b => (b.onclick = e => { e.stopPropagation(); haptic(); startScene(scenes.find(s => s.id === b.dataset.tour)!, { tour: true }); }));
+    grid.querySelectorAll<HTMLElement>('.fav').forEach(b => (b.onclick = e => { e.stopPropagation(); haptic(6); const id = b.dataset.fav!; data.favorites = data.favorites.includes(id) ? data.favorites.filter(x => x !== id) : [...data.favorites, id]; save(data); renderGrid(); }));
+    document.getElementById('resetFilters')?.addEventListener('click', () => { q = ''; region = 'All'; status = 'all'; ($('q') as HTMLInputElement).value = ''; menu.querySelectorAll('#regChips .chip').forEach(x => x.classList.toggle('on', (x as HTMLElement).dataset.reg === 'All')); menu.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', (x as HTMLElement).dataset.st === 'all')); renderGrid(); });
     const regs = regions.slice(1).map(r => `${r} ${scenes.filter(s => s.region === r && sceneDone(s)).length}/${scenes.filter(s => s.region === r).length}`).join(' · ');
-    $('summary').textContent = `${scenes.length} displays · ★ ${totalStars(data)} · ${doneCount()} complete · ${regs}`; ($('progBar') as HTMLElement).style.width = `${doneCount() / scenes.length * 100}%`;
-    $('ach').innerHTML = ACHIEVEMENTS.map(a => `<div class="row" style="cursor:default"><span class="ico" style="width:32px;height:32px;font-size:20px">${data.achievements.includes(a.id) ? '🏆' : '🔒'}</span><div class="rt"><div class="rn" style="font-size:16px">${a.name}</div><div class="rs">${a.desc}</div></div></div>`).join('');
-    $('stats').innerHTML = [['Play time', fmt(data.stats.playSeconds)], ['Minigames won', data.stats.minigamesWon], ['Gifts found', data.stats.gifts], ['Golden gifts', data.stats.golden], ['Displays visited', Object.keys(data.stats.visits).length]].map(([k, v]) => `<div class="row" style="cursor:default"><span class="lab">${k}</span><span class="val">${v}</span></div>`).join('');
+    $('summary').textContent = currentTab === 'tours' ? `${scenes.length} displays · ★ ${totalStars(data)} · ${doneCount()} complete · ${regs}` : currentTab === 'people' ? `${CHARACTERS.length} characters across ${Object.keys(SHOWS).length - 1} shows` : currentTab === 'awards' ? `${data.achievements.length}/${ACHIEVEMENTS.length} achievements · ★ ${totalStars(data)}` : `Version ${APP_VERSION}`; ($('progBar') as HTMLElement).style.width = `${doneCount() / scenes.length * 100}%`;
+    $('ach').innerHTML = ACHIEVEMENTS.map(a => { const got = data.achievements.includes(a.id); return `<div class="row static ${got ? '' : 'locked'}"><span class="ico sm">${got ? '🏆' : '🔒'}</span><div class="rt"><div class="rn">${a.name}</div><div class="rs">${a.desc}</div></div>${got ? '<b class="ok">Unlocked</b>' : ''}</div>`; }).join('');
+    $('achHdr').textContent = `Achievements · ${data.achievements.length}/${ACHIEVEMENTS.length}`;
+    $('stats').innerHTML = [['⏱', 'Play time', fmt(data.stats.playSeconds)], ['🏁', 'Minigames won', data.stats.minigamesWon], ['🎁', 'Gifts found', data.stats.gifts], ['🌟', 'Golden gifts', data.stats.golden], ['🗺️', 'Displays visited', Object.keys(data.stats.visits).length], ['📷', 'Photos', data.stats.photos]].map(([i, k, vv]) => `<div class="stat"><div class="si">${i}</div><div class="sv">${vv}</div><div class="sk">${k}</div></div>`).join('');
   };
   renderGrid();
   const chars = $('chars'); const renderChars = () => {
-    chars.innerHTML = CHARACTERS.filter(c => c.show === chShow).map(c => `<div class="row" role="listitem" tabindex="0" data-ch="${c.id}"><div class="ico" style="background:#2c2c2e">${c.id === data.settings.avatar ? '✅' : '🎭'}</div><div class="rt"><div class="rn">${esc(c.name)}</div><div class="rs">${esc(c.about)}</div></div></div>`).join('');
-    chars.querySelectorAll<HTMLElement>('[data-ch]').forEach(r => { const pick = () => { data.settings.avatar = r.dataset.ch!; save(data); if (world) cast.setAvatar(data.settings.avatar); toast(`You are now ${CHARACTERS.find(c => c.id === data.settings.avatar)!.name}`, 2500); renderChars(); }; r.onclick = pick; r.onkeydown = e => { if ((e as KeyboardEvent).key === 'Enter') pick(); }; });
-  }; renderChars(); $('chshow').addEventListener('change', e => { chShow = (e.target as HTMLSelectElement).value as Show; renderChars(); });
+    const list = CHARACTERS.filter(c => (cq ? (c.name + ' ' + c.about + ' ' + SHOWS[c.show]).toLowerCase().includes(cq.toLowerCase()) : c.show === chShow));
+    $('chHdr').textContent = cq ? `${list.length} results` : `${SHOWS[chShow]} · ${list.length}`;
+    chars.innerHTML = list.map(c => `<div class="row" role="listitem" tabindex="0" data-ch="${c.id}" aria-selected="${c.id === data.settings.avatar}"><div class="ico" style="background:${showHue[c.show]}">${c.id === data.settings.avatar ? '✓' : '🎭'}</div><div class="rt"><div class="rn">${esc(c.name)}</div><div class="rs wrap2">${esc(c.about)}</div></div>${c.id === data.settings.avatar ? '<b class="ok">Selected</b>' : '<span class="chev">›</span>'}</div>`).join('') || `<div class="empty"><div class="eico">🎭</div><div class="rn">No characters found</div></div>`;
+    chars.querySelectorAll<HTMLElement>('[data-ch]').forEach(r => { const pick = () => { haptic(); setAvatar(r.dataset.ch!); renderChars(); }; r.onclick = pick; r.onkeydown = e => { if ((e as KeyboardEvent).key === 'Enter') pick(); }; });
+  };
+  const setAvatar = (id: string) => { data.settings.avatar = id; save(data); if (world) cast.setAvatar(id); const c = CHARACTERS.find(x => x.id === id)!; $('curName').textContent = c.name; $('curAbout').textContent = SHOWS[c.show]; };
+  renderChars();
   const on = (id: string, ev: string, f: (e: Event) => void) => ($(id) as HTMLElement).addEventListener(ev, f);
   const v = (e: Event) => (e.target as HTMLInputElement).value; const ck = (e: Event) => (e.target as HTMLInputElement).checked; const sv = () => { save(data); applySettings(); };
-  on('q', 'input', e => { q = v(e); renderGrid(); }); on('reg', 'change', e => { region = v(e); renderGrid(); }); on('so', 'change', e => { sort = v(e); renderGrid(); });
-  menu.querySelectorAll<HTMLElement>('#seg button').forEach(b => (b.onclick = () => { status = b.dataset.st!; menu.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', x === b)); renderGrid(); }));
-  on('qual', 'change', e => { S.quality = v(e) as Quality; sv(); }); on('dif', 'change', e => { S.difficulty = v(e) as 'easy'; sv(); }); on('vol', 'input', e => { S.volume = Number(v(e)); sv(); }); on('sens', 'input', e => { S.sensitivity = Number(v(e)); sv(); }); on('fov', 'input', e => { S.fov = Number(v(e)); sv(); });
-  on('mob', 'change', e => { S.mobile = v(e) as 'auto'; sv(); }); on('inv', 'change', e => { S.invertY = ck(e); sv(); }); on('rm', 'change', e => { S.reducedMotion = ck(e); sv(); }); on('big', 'change', e => { S.bigText = ck(e); sv(); }); on('fps', 'change', e => { S.showFps = ck(e); sv(); }); on('ada', 'change', e => { S.adaptive = ck(e); sv(); });
+  const bindRange = (id: string, unit: string, f: (n: number) => void) => on(id, 'input', e => { const n = Number(v(e)); f(n); $(id + '-v').textContent = `${n}${unit}`; sv(); });
+  const bindSw = (id: string, f: (b: boolean) => void) => on(id, 'change', e => { haptic(6); f(ck(e)); sv(); });
+  // tabs
+  const showTab = (t: TabId, anim = true) => { tabScroll[currentTab] = menu.scrollTop; currentTab = t; menu.querySelectorAll<HTMLElement>('.tab').forEach(x => { const on2 = x.id === 'tab-' + t; x.classList.toggle('hidden', !on2); if (on2 && anim) { x.classList.remove('fade'); void x.offsetWidth; x.classList.add('fade'); } }); menu.querySelectorAll<HTMLElement>('#tabbar button').forEach(b => { const on2 = b.dataset.tab === t; b.classList.toggle('on', on2); b.setAttribute('aria-selected', String(on2)); }); $('bigTitle').textContent = TITLE[t]; $('inlineTitle').textContent = TITLE[t]; menu.scrollTop = tabScroll[t] ?? 0; renderGrid(); onScroll(); };
+  const onScroll = () => $('nav').classList.toggle('small', menu.scrollTop > 46);
+  menu.onscroll = onScroll; $('inlineTitle').onclick = $('bigTitle').onclick = () => menu.scrollTo({ top: 0, behavior: data.settings.reducedMotion ? 'auto' : 'smooth' });
+  menu.querySelectorAll<HTMLElement>('#tabbar button').forEach(b => (b.onclick = () => { haptic(6); showTab(b.dataset.tab as TabId); }));
+  showTab(currentTab, false);
+  // search
+  const bindSearch = (inputId: string, clrId: string, cancelId: string | null, f: (s: string) => void) => { const inp = $<HTMLInputElement>(inputId), clr = $(clrId); const upd = () => { clr.classList.toggle('hidden', !inp.value); f(inp.value); }; inp.addEventListener('input', upd); clr.onclick = () => { inp.value = ''; upd(); inp.focus(); }; if (cancelId) { const c = $(cancelId); inp.addEventListener('focus', () => c.classList.remove('hidden')); c.onclick = () => { inp.value = ''; upd(); inp.blur(); c.classList.add('hidden'); }; } };
+  bindSearch('q', 'qclr', 'qcancel', t => { q = t; renderGrid(); }); bindSearch('cq', 'cqclr', null, t => { cq = t; renderChars(); });
+  on('so', 'change', e => { sort = v(e); renderGrid(); });
+  menu.querySelectorAll<HTMLElement>('#seg button').forEach(b => (b.onclick = () => { haptic(6); status = b.dataset.st!; menu.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', x === b)); renderGrid(); }));
+  menu.querySelectorAll<HTMLElement>('#regChips .chip').forEach(b => (b.onclick = () => { haptic(6); region = b.dataset.reg!; menu.querySelectorAll('#regChips .chip').forEach(x => x.classList.toggle('on', x === b)); renderGrid(); }));
+  menu.querySelectorAll<HTMLElement>('#showChips .chip').forEach(b => (b.onclick = () => { haptic(6); chShow = b.dataset.show as Show; cq = ''; ($('cq') as HTMLInputElement).value = ''; $('cqclr').classList.add('hidden'); menu.querySelectorAll('#showChips .chip').forEach(x => x.classList.toggle('on', x === b)); renderChars(); }));
+  on('randChar', 'click', () => { const c = CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)]; chShow = c.show; setAvatar(c.id); menu.querySelectorAll('#showChips .chip').forEach(x => x.classList.toggle('on', (x as HTMLElement).dataset.show === c.show)); toast(`You are now ${c.name}`, 2200); renderChars(); });
+  // settings
+  on('qual', 'change', e => { S.quality = v(e) as Quality; $('qfoot').textContent = QDESC(S.quality); sv(); }); on('dif', 'change', e => { S.difficulty = v(e) as 'easy'; sv(); }); on('mob', 'change', e => { S.mobile = v(e) as 'auto'; sv(); }); on('dview', 'change', e => { S.defaultView = v(e) as 'first'; sv(); });
+  bindRange('vol', '', n => (S.volume = n)); bindRange('sens', '×', n => (S.sensitivity = n)); bindRange('fov', '°', n => (S.fov = n)); bindRange('hs', '×', n => (S.hudScale = n));
+  bindSw('inv', b => (S.invertY = b)); bindSw('rm', b => (S.reducedMotion = b)); bindSw('big', b => (S.bigText = b)); bindSw('bold', b => (S.boldText = b)); bindSw('rt', b => (S.reduceTransparency = b)); bindSw('fps', b => (S.showFps = b)); bindSw('ada', b => (S.adaptive = b)); bindSw('hap', b => (S.haptics = b)); bindSw('map', b => (S.showMinimap = b)); bindSw('cmp', b => (S.showCompass = b)); bindSw('crs', b => (S.crosshair = b));
   document.getElementById('resume')?.addEventListener('click', () => { menu.classList.add('hidden'); hud.classList.remove('hidden'); paused = false; player.lock(); });
   document.getElementById('tourHere')?.addEventListener('click', () => { menu.classList.add('hidden'); paused = false; player.lock(); beginTour(); });
-  document.getElementById('cont')?.addEventListener('click', () => startScene(scenes.find(s => s.id === data.last)!));
+  const cont = document.getElementById('cont'); if (cont) { cont.onclick = () => startScene(scenes.find(s => s.id === data.last)!); cont.onkeydown = e => { if (e.key === 'Enter') startScene(scenes.find(s => s.id === data.last)!); }; }
   on('rand', 'click', () => startScene(scenes[Math.floor(Math.random() * scenes.length)]));
   const code = $<HTMLTextAreaElement>('code');
-  on('exp', 'click', () => { code.classList.remove('hidden'); code.value = exportSave(data); code.select(); navigator.clipboard?.writeText(code.value).catch(() => {}); });
-  on('imp', 'click', () => { if (code.classList.contains('hidden') || !code.value.trim()) { code.classList.remove('hidden'); code.value = ''; code.placeholder = 'Paste a save code here, then tap Import again'; return; } const d = importSave(code.value); if (d) { data = d; save(data); applySettings(); showMenu(resume); } else code.placeholder = 'That code is not valid.'; });
-  on('rst', 'click', () => { if (confirm('Reset ALL progress? This cannot be undone.')) { data = reset(); applySettings(); showMenu(false); } });
+  on('exp', 'click', () => { code.classList.remove('hidden'); code.value = exportSave(data); code.select(); navigator.clipboard?.writeText(code.value).then(() => toast('Save code copied', 1800)).catch(() => {}); });
+  on('imp', 'click', () => { if (code.classList.contains('hidden') || !code.value.trim()) { code.classList.remove('hidden'); code.value = ''; code.placeholder = 'Paste a save code here, then tap Import again'; code.focus(); return; } const d = importSave(code.value); if (d) { data = d; save(data); applySettings(); showMenu(resume); } else alertBox('Import failed', 'That save code is not valid.', [{ label: 'OK' }]); });
+  on('defs', 'click', () => alertBox('Restore default settings?', 'Your progress is kept. Only settings change.', [{ label: 'Cancel' }, { label: 'Restore', cb: () => { data.settings = { ...defaults().settings }; applySettings(); save(data); showMenu(resume); } }]));
+  on('rst', 'click', () => alertBox('Reset all progress?', 'Stars, gifts, achievements and stats will be erased. This cannot be undone.', [{ label: 'Cancel' }, { label: 'Reset', style: 'destructive', cb: () => { data = reset(); applySettings(); showMenu(false); } }]));
+  on('whatsnew', 'click', () => alertBox(`What’s new in ${APP_VERSION}`, 'Tabbed iPhone-style menus, character picker, third person and drone view, mobile mode, the Kermit Tyree farm map and 100+ interface refinements.', [{ label: 'Nice' }]));
+}
+function haptic(ms = 8) { if (data.settings.haptics) navigator.vibrate?.(ms); }
+interface AlertAction { label: string; style?: 'destructive'; cb?: () => void }
+function alertBox(title: string, msg: string, actions: AlertAction[]) {
+  const el = $('alert'); el.innerHTML = `<div class="dlg" role="alertdialog" aria-modal="true" aria-label="${esc(title)}"><div class="dt">${esc(title)}</div><div class="dm">${esc(msg)}</div><div class="da ${actions.length > 2 ? 'stack' : ''}">${actions.map((a, i) => `<button data-i="${i}" class="${a.style ?? ''}">${esc(a.label)}</button>`).join('')}</div></div>`; el.classList.remove('hidden');
+  el.querySelectorAll<HTMLElement>('button').forEach(b => (b.onclick = () => { el.classList.add('hidden'); actions[Number(b.dataset.i)].cb?.(); })); (el.querySelector('button:last-child') as HTMLElement)?.focus();
 }
 
 // ---- HUD helpers ----
@@ -242,11 +308,12 @@ function drawMinimap(targets: THREE.Vector3[]) {
   mctx.fillStyle = '#ff7eb6'; world!.gifts.forEach(g => { if (!g.visible) return; const [x, y] = proj(g.position.x, g.position.z); mctx.fillRect(x - 3, y - 3, 6, 6); });
   if (world!.golden.visible) { const [x, y] = proj(world!.golden.position.x, world!.golden.position.z); mctx.fillStyle = '#ffd700'; mctx.fillRect(x - 5, y - 5, 10, 10); }
   mctx.fillStyle = '#0a84ff'; targets.forEach(t => { let [x, y] = proj(t.x, t.z); const dx = x - C, dy = y - C, d = Math.hypot(dx, dy); if (d > C - 12) { const k = (C - 12) / Math.max(Math.abs(dx), Math.abs(dy)); x = C + dx * k; y = C + dy * k; } mctx.fillRect(x - 7, y - 7, 14, 14); });
+  { const nx = C + Math.sin(player.yaw) * (C - 16), ny = C - Math.cos(player.yaw) * (C - 16); mctx.fillStyle = '#ff453a'; mctx.font = 'bold 22px sans-serif'; mctx.textAlign = 'center'; mctx.textBaseline = 'middle'; mctx.fillText('N', nx, ny); }
   mctx.fillStyle = '#fff'; mctx.beginPath(); mctx.moveTo(C, C - 10); mctx.lineTo(C + 7, C + 8); mctx.lineTo(C - 7, C + 8); mctx.closePath(); mctx.fill(); mctx.restore();
 }
 
 // ---- main loop ----
-let santaCool = 0; let last = performance.now(), time = 0, fpsAcc = 0, fpsN = 0, slowFor = 0, saveTimer = 0;
+let lastHeading = -1; let santaCool = 0; let last = performance.now(), time = 0, fpsAcc = 0, fpsN = 0, slowFor = 0, saveTimer = 0;
 function frame(now: number) {
   requestAnimationFrame(frame); const rawDt = (now - last) / 1000; const dt = Math.min(0.05, rawDt); last = now;
   if (!renderer || !world || !def) return; time += dt; fpsAcc += rawDt; fpsN++;
@@ -268,16 +335,17 @@ function frame(now: number) {
     }
     chargeEl.firstElementChild && ((chargeEl.firstElementChild as HTMLElement).style.width = downAt ? `${Math.min(100, (performance.now() - downAt) / 7)}%` : '0');
   }
-  if (wantShot) { wantShot = false; (composer ?? { render: () => renderer.render(world!.scene, camera) }).render(); canvas.toBlob(b => { if (!b) return; const file = new File([b], `oneshotd-${def!.id}.png`, { type: 'image/png' }); const nv = navigator as unknown as { canShare?: (d: unknown) => boolean; share?: (d: unknown) => Promise<void> }; if (mobile && nv.canShare?.({ files: [file] })) { void nv.share!({ files: [file], title: 'OneShotD' }).catch(() => {}); data.stats.photos++; checkAchievements(); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `oneshotd-${def!.id}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); data.stats.photos++; toast('📸 Photo saved'); checkAchievements(); }); }
+  if (wantShot) { wantShot = false; { const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); haptic(15); } (composer ?? { render: () => renderer.render(world!.scene, camera) }).render(); canvas.toBlob(b => { if (!b) return; const file = new File([b], `oneshotd-${def!.id}.png`, { type: 'image/png' }); const nv = navigator as unknown as { canShare?: (d: unknown) => boolean; share?: (d: unknown) => Promise<void> }; if (mobile && nv.canShare?.({ files: [file] })) { void nv.share!({ files: [file], title: 'OneShotD' }).catch(() => {}); data.stats.photos++; checkAchievements(); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `oneshotd-${def!.id}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); data.stats.photos++; toast('📸 Photo saved'); checkAchievements(); }); }
   const finale = now < finaleUntil; const flash = data.settings.reducedMotion ? 0 : Math.sin(time * 8) * 0.3;
   world.lights.update(time, music.position(time), finale ? 1.5 + flash : 1); if (bloom) bloom.strength = finale ? QUALITY[quality].bloom * 1.5 : QUALITY[quality].bloom;
   const targets = active?.targetPositions() ?? [];
+  { const h = Math.round(((-player.yaw * 180 / Math.PI) % 360 + 360) % 360 / 5) * 5; if (h !== lastHeading) { lastHeading = h; const L = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']; let html = ''; for (let d = -60; d <= 60; d += 15) { const a = ((h + d) % 360 + 360) % 360; const card = a % 45 === 0 ? L[a / 45] : ''; html += `<span class="${card ? 'c' : ''}${d === 0 ? ' mid' : ''}">${card || (a % 15 === 0 ? '·' : '')}</span>`; } $('compass').innerHTML = `<div class="cr">${html}</div><div class="ch">${h}°</div>`; } }
   topEl.textContent = mobile ? `${def.name} · ★ ${sceneStars(def.id)}/${def.minigames.length * 3} · 🎁 ${giftsRound.size}/20` : `${def.name} · ★ ${sceneStars(def.id)}/${def.minigames.length * 3} · 🎁 ${giftsRound.size}/20 · [${def.minigames.map((m, i) => `${i + 1}:${MINIGAME_INFO[m].title}${(data.stars[def!.id]?.[m] ?? 0) ? ' ✔' : ''}`).join('  ')}]`;
   { const full = active ? active.status() + (active.best !== undefined ? ` · best ${fmt(active.best)}` : '') : 'Free exploration — press 1-' + def.minigames.length + ' to play a minigame · find gifts 🎁'; goalEl.textContent = mobile && active ? (() => { const p = full.split(' · '); return [p[0], p[1], p[p.length - 1]].filter((v, i, a) => v && a.indexOf(v) === i).join(' · '); })() : mobile ? 'Free roam · 🎮 picks a minigame' : full; }
   $('tRetry').classList.toggle('show', !!active); $('tAct').textContent = active?.id === 'light-sync' ? 'Beat' : active?.id === 'snowball-targets' ? 'Throw' : active?.id === 'photo-quest' ? 'Shoot' : 'Act';
   tbar.style.width = active && !active.done ? `${Math.max(0, active.timeLeft / active.totalTime) * 30}vw` : '0'; goalEl.style.color = active && active.timeLeft < 10 && !active.done ? '#ff8c8c' : '#fff'; hintEl.textContent = active ? active.hint : '';
   beatEl.style.display = active?.id === 'light-sync' ? 'block' : 'none'; if (active?.id === 'light-sync') { const p = (music.position(time) / 2) % 1; beatEl.style.transform = `scale(${1.8 - p * 0.8})`; beatEl.style.opacity = String(0.3 + p * 0.7); }
-  if (targets.length && !paused) { let best = targets[0], bd = 1e9; for (const t of targets) { const d = Math.hypot(t.x - player.pos.x, t.z - player.pos.z); if (d < bd) { bd = d; best = t; } } const rel = (Math.atan2(best.x - player.pos.x, -(best.z - player.pos.z)) + player.yaw) * 180 / Math.PI; arrow.style.opacity = '1'; arrow.style.transform = `rotate(${rel}deg)`; distEl.textContent = `${bd.toFixed(0)} m`; } else { arrow.style.opacity = '0'; distEl.textContent = ''; }
+  if (targets.length && !paused) { let best = targets[0], bd = 1e9; for (const t of targets) { const d = Math.hypot(t.x - player.pos.x, t.z - player.pos.z); if (d < bd) { bd = d; best = t; } } const rel = (Math.atan2(best.x - player.pos.x, -(best.z - player.pos.z)) + player.yaw) * 180 / Math.PI; arrow.style.opacity = '1'; arrow.style.transform = `rotate(${rel}deg)`; distEl.textContent = bd >= 1000 ? `${(bd / 1000).toFixed(1)} km` : `${bd.toFixed(0)} m`; } else { arrow.style.opacity = '0'; distEl.textContent = ''; }
   if (!paused && !tour) drawMinimap(targets);
   (composer ?? { render: () => renderer.render(world!.scene, camera) }).render();
 }
@@ -295,7 +363,7 @@ function titleSnow(on: boolean) {
 function title() {
   titleSnow(true);
   overlay.classList.remove('hidden'); menu.classList.add('hidden'); const hash = location.hash.slice(1); const pre = scenes.find(s => s.id === hash) ?? (data.last ? undefined : scenes[0]);
-  overlayBox.innerHTML = `<h1>🎄 OneShotD</h1><p>Christmas light tours · ${scenes.length} displays inspired by the real world</p><p style="font-size:14px">Best with headphones. Stylized recreations, not surveyed replicas.</p><button id="play">${pre ? 'Play: ' + esc(pre.name) : 'Continue'}</button>`;
+  overlayBox.innerHTML = `<div class="appico" aria-hidden="true">🎄</div><h1>OneShotD</h1><p>Christmas light tours · ${scenes.length} displays and ${CHARACTERS.length} characters</p><p style="font-size:14px">Best with headphones. Stylized recreations, not surveyed replicas.</p><button id="play">${pre ? 'Play: ' + esc(pre.name) : 'Continue'}</button><button class="sec" id="titleMenu">All displays and characters</button><div class="ver">Version ${APP_VERSION}</div>`; $('titleMenu').onclick = () => { titleSnow(false); music.init(); music.ctx?.resume(); overlay.classList.add('hidden'); showMenu(false); };
   $('play').onclick = () => { titleSnow(false); music.init(); music.ctx?.resume(); if (device.isIOS) unlockIOSAudio(); if (mobile && !device.isIOS) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' } as FullscreenOptions).catch(() => {}); if (mobile && innerHeight > innerWidth) banner('Landscape gives the best view. Rotate your phone and turn off rotation lock.', 'rot'); if (device.isIOS && !device.isStandalone) setTimeout(() => banner('For full screen: tap Share, then Add to Home Screen.', 'a2hs'), 4000); overlay.classList.add('hidden'); if (pre) startScene(pre); else showMenu(false); };
 }
 if (renderer) title();
