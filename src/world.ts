@@ -6,11 +6,12 @@ import { buildSky } from './sky';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { glowTexture, snowTexture, asphaltTexture, woodTexture, needleTexture, facade } from './textures';
 import type { SceneDef } from './types';
+import { buildFlagship, buildSecret, type Moment, type Secret, type FlagCtx } from './flagship';
 
-export type LandmarkKind = 'intro' | 'tree' | 'spire' | 'arch' | 'sculpture' | 'pond' | 'plaza' | 'house' | 'stall' | 'hall' | 'edge' | 'santa' | 'garage' | 'barn' | 'inflatable' | 'hillside';
+export type LandmarkKind = 'intro' | 'tree' | 'spire' | 'arch' | 'sculpture' | 'pond' | 'plaza' | 'house' | 'stall' | 'hall' | 'edge' | 'santa' | 'garage' | 'barn' | 'inflatable' | 'hillside' | 'flagship';
 export interface Landmark { kind: LandmarkKind; label: string; pos: THREE.Vector3; dist: number; height: number; focusY: number }
 export interface Obstacle { x: number; z: number; hw: number; hd: number }
-export interface World { landmarks: Landmark[]; gifts: THREE.Mesh[]; golden: THREE.Mesh; dispose(): void; scene: THREE.Scene; lights: LightField; obstacles: Obstacle[]; size: number; spawn: THREE.Vector3; points: THREE.Vector3[]; houses: THREE.Vector3[]; santa: THREE.Vector3 | null; snow: THREE.Points; sun: THREE.DirectionalLight; update(t: number): void }
+export interface World { landmarks: Landmark[]; gifts: THREE.Mesh[]; golden: THREE.Mesh; dispose(): void; scene: THREE.Scene; lights: LightField; obstacles: Obstacle[]; size: number; spawn: THREE.Vector3; points: THREE.Vector3[]; houses: THREE.Vector3[]; santa: THREE.Vector3 | null; moments: Moment[]; secret: Secret; snow: THREE.Points; sun: THREE.DirectionalLight; update(t: number): void }
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -304,11 +305,15 @@ export function buildWorld(def: SceneDef, quality: Quality): World {
   inst(tuft, new THREE.MeshStandardMaterial({ color: 0xb8a36e, roughness: 1 }), Math.floor(1600 * D), (_i, o) => {
     const x = R(-size + 6, size - 6), z = R(-size + 6, size - 6); if (Math.abs(x) < roadX || !free(x, z, 0.8)) return false; o.position.set(x, 0.0, z); o.scale.setScalar(R(0.5, 1.1)); o.rotation.y = rand() * 6; return true;
   }, () => new THREE.Color().setHSL(0.11 + rand() * 0.05, 0.35, 0.35 + rand() * 0.25));
+  const moments: Moment[] = []; const animators: ((t: number) => void)[] = [];
+  const fctx: FlagCtx = { scene, lights, obstacles, points, rand: mulberry32(def.seed + 777), size, mark, free, moments, animate: animators, arch, spawnZ };
+  if (def.id !== 'kermit-tyree-farm') buildFlagship(def.id, fctx); const secret = buildSecret(fctx);
   lights.build(scene, cfg.bulbCap, cfg.glow);
   // order landmarks into a tour route: drop near-duplicates, cap the list, then walk greedily from the spawn point
   const spawnPt = V(0, 1.7, spawnZ);
   const cand = marks.filter(m => Math.abs(m.pos.x) < size - 6 && Math.abs(m.pos.z) < size - 6);
   const edgeKinds: Landmark[] = [[-0.7, -0.7], [0.7, -0.7], [0.7, 0.7], [-0.7, 0.7]].map(([fx, fz], k) => ({ kind: 'edge' as const, label: 'The festive grounds', pos: V(fx * size, 0, fz * size), dist: 30, height: 12, focusY: 3 + k * 0 }));
+  cand.sort((p, q) => Number(q.kind === 'flagship') - Number(p.kind === 'flagship'));
   if (a === 'farm') { const pr = ['santa', 'garage', 'barn', 'inflatable', 'hillside', 'tree', 'arch', 'sculpture', 'house']; cand.sort((p, q) => pr.indexOf(p.kind) - pr.indexOf(q.kind)); }
   const pool: Landmark[] = []; for (const m of cand) { const maxPer = m.kind === 'house' || m.kind === 'stall' || m.kind === 'arch' || m.kind === 'sculpture' ? 3 : 2; if (pool.filter(p => p.kind === m.kind).length < maxPer && !pool.some(p => p.pos.distanceTo(m.pos) < 20)) pool.push(m); }
   for (const e of edgeKinds) if (pool.length < 5 && !pool.some(p => p.pos.distanceTo(e.pos) < 30)) pool.push(e);
@@ -317,8 +322,8 @@ export function buildWorld(def: SceneDef, quality: Quality): World {
   while (picked.length) { let bi = 0, bd = 1e9; picked.forEach((m, i) => { const d = m.pos.distanceTo(cur); if (d < bd) { bd = d; bi = i; } }); const m = picked.splice(bi, 1)[0]; route.push(m); cur = m.pos; }
   const landmarks: Landmark[] = [{ kind: 'intro', label: 'Welcome', pos: V(0, 0, 0), dist: 85, height: 40, focusY: 6 }, ...route];
   let fr = 0; const update = (t: number) => {
-    fr++; for (const b of beamDefs) { b.m.rotation.y = t * b.speed + b.phase; b.m.rotation.x = b.tilt + Math.sin(t * 0.4 + b.phase) * 0.18; } skyApi.update(t); if (auroraMat) auroraMat.uniforms.t.value = t; sleigh.position.set(-300 + ((t * 9) % 600), 120 + Math.sin(t * 0.4) * 10, -150 - Math.cos(t * 0.2) * 40); gifts.forEach((g, i) => { g.rotation.y = t + i; g.position.y = 0.9 + Math.sin(t * 2 + i) * 0.15; }); golden.rotation.y = t * 2;
+    fr++; for (const f of animators) f(t); for (const b of beamDefs) { b.m.rotation.y = t * b.speed + b.phase; b.m.rotation.x = b.tilt + Math.sin(t * 0.4 + b.phase) * 0.18; } skyApi.update(t); if (auroraMat) auroraMat.uniforms.t.value = t; sleigh.position.set(-300 + ((t * 9) % 600), 120 + Math.sin(t * 0.4) * 10, -150 - Math.cos(t * 0.2) * 40); gifts.forEach((g, i) => { g.rotation.y = t + i; g.position.y = 0.9 + Math.sin(t * 2 + i) * 0.15; }); golden.rotation.y = t * 2;
     if ((quality === 'potato' || quality === 'low') && fr % 2) return; const p = sg.attributes.position as THREE.BufferAttribute; for (let i = 0; i < sn; i++) { let y = p.getY(i) - 0.04 - (i % 5) * 0.006; if (y < 0) y = 40; p.setY(i, y); p.setX(i, p.getX(i) + Math.sin(t + i) * 0.003 + 0.004); } p.needsUpdate = true; };
   const dispose = () => { scene.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach(x => x.dispose()); else mat?.dispose?.(); }); };
-  return { landmarks, gifts, golden, dispose, scene, lights, obstacles, size, spawn: V(0, 1.7, spawnZ), santa: santaPos, points, houses, snow, sun, update };
+  return { landmarks, gifts, golden, dispose, scene, lights, obstacles, size, spawn: V(0, 1.7, spawnZ), santa: santaPos, moments, secret, points, houses, snow, sun, update };
 }

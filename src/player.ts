@@ -3,7 +3,7 @@ import type { Obstacle } from './world';
 
 export class Player {
   pos = new THREE.Vector3(0, 1.7, 0); yaw = 0; pitch = 0; keys = new Set<string>(); locked = false; vy = 0;
-  sensitivity = 1; invertY = false; reducedMotion = false; touchMove = { x: 0, y: 0 }; touchActive = false; stepTimer = 0; onStep: () => void = () => {}; sprinting = false; speed = 0; speedScale = 1; gravity = 14; jumpV = 5.5;
+  sensitivity = 1; invertY = false; reducedMotion = false; touchMove = { x: 0, y: 0 }; touchActive = false; stepTimer = 0; onStep: () => void = () => {}; sprinting = false; speed = 0; speedScale = 1; gravity = 14; jumpV = 5.5; jumpBase = 5.5; abilitySpeed = 1;
   constructor(private cam: THREE.PerspectiveCamera, private dom: HTMLElement) {
     addEventListener('keydown', e => { this.keys.add(e.code); });
     addEventListener('keyup', e => { this.keys.delete(e.code); });
@@ -18,7 +18,7 @@ export class Player {
     const f = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
     const s = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
     const pad = this.gamepad(); if (pad.lx || pad.ly) this.look(pad.lx * 900 * dt, pad.ly * 900 * dt);
-    const sp = (this.keys.has('ShiftLeft') || pad.run ? 11 : 6) * speedMul * this.speedScale; this.sprinting = sp > 7; const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    const sp = (this.keys.has('ShiftLeft') || pad.run ? 11 : 6) * speedMul * this.speedScale * this.abilitySpeed; this.sprinting = sp > 7; const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     const f2 = f + (-pad.y) + (-this.touchMove.y), s2 = s + pad.x + this.touchMove.x;
     let dx = (fx * f2 + -fz * s2) , dz = (fz * f2 + fx * s2); const l = Math.hypot(dx, dz); if (l > 0) { dx = dx / l * sp * dt; dz = dz / l * sp * dt; }
     const tryMove = (nx: number, nz: number) => { for (const o of obstacles) if (Math.abs(nx - o.x) < o.hw + 0.5 && Math.abs(nz - o.z) < o.hd + 0.5) return false; return Math.abs(nx) < size - 2 && Math.abs(nz) < size - 2; };

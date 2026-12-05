@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0 - Flagship displays, secrets, events, requests and abilities
+- 10 flagship displays with hand-built set pieces and a scripted, repeatable light show you trigger by stepping into a glowing ring: Rockefeller (rink, angels, tree lighting), Dyker Heights (nutcracker parade), Longwood (fountain), Lincoln Park (glowing animals), Christkindlmarket (spinning pyramid), Denver (beacon tower), Blenheim (ice castle), Hong Kong (lantern pier), Busch Gardens (gingerbread house) and Callaway (tunnel of light). The rest are labelled quick visits.
+- Every display hides a light switch near the edge of the map. A hum clue appears nearby; it triggers a big light show and 5 candy canes.
+- Random events every 2 to 3 minutes: a sparkling bonus gift, a surprise light show, a shooting star wish, a snow flurry, and carolers.
+- Three character requests per display (find a lost friend, bring gifts, photograph a landmark), given by characters marked with a golden gem.
+- Each show's characters now have an ability: Glowing Nose, Wind-Up Dash, Jug-Band Groove, Spirit Sight, Lucky Break and Hometown Hero.
+
 ## 0.12.0 - Distinct minigames and the candy shop
 - Mutators from round 2: thick fog, ice patches (-4s), drifting targets, 20% less time, low gravity.
 - Rule changes: Ornament Hunt hides its arrow (Hot/Cold meter), Cocoa Run mugs wander with chain bonus time, Snowball Targets adds red decoys (-5s), Gift Delivery slows you while carrying.

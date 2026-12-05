@@ -5,7 +5,7 @@ import type { Player } from './player';
 import { mulberry32 } from './rng';
 import { glowTexture, starTexture } from './textures';
 
-export interface Ctx { world: World; player: Player; scene: THREE.Scene; camera: THREE.PerspectiveCamera; beatPos: () => number; toast: (s: string) => void; seed: number; level: number; timeScale: number; burst: (p: THREE.Vector3, color: number) => void; sfx: (k: 'pickup' | 'fail' | 'win' | 'hit' | 'miss' | 'beat' | 'throw') => void }
+export interface Ctx { world: World; player: Player; scene: THREE.Scene; camera: THREE.PerspectiveCamera; beatPos: () => number; toast: (s: string) => void; seed: number; level: number; timeScale: number; ab?: { rhythm: number; sight: boolean }; burst: (p: THREE.Vector3, color: number) => void; sfx: (k: 'pickup' | 'fail' | 'win' | 'hit' | 'miss' | 'beat' | 'throw') => void }
 export interface Minigame { id: MinigameId; title: string; blurb: string; rounds: number; round: number; done: boolean; failed: boolean; stars: number; status(): string; hint: string; mutator: string; timeLeft: number; totalTime: number; best?: number; elapsed: number; targetPositions(): THREE.Vector3[]; start(): void; update(dt: number): void; click?(power?: number): void; press?(code: string): void; dispose(): void }
 
 export const MINIGAME_INFO: Record<MinigameId, { title: string; blurb: string }> = {
@@ -41,12 +41,12 @@ abstract class Base implements Minigame {
   abstract info(): string; status() { return this.info() + (this.mutator ? ` · ⚡ ${MUTATORS[this.mutator]}` : ''); } get drifting() { return this.mutator === 'drift' || this.alwaysDrift; }
   abstract setup(round: number): void; abstract tick(dt: number): void;
   start() { this.setup(0); this.applyMutator(0); }
-  protected resetMutator() { const f = this.c.scene.fog as THREE.FogExp2 | null; if (f && this.fogBase >= 0) f.density = this.fogBase; this.fogBase = -1; const p = this.c.player; p.gravity = 14; p.jumpV = 5.5; p.speedScale = 1; }
+  protected resetMutator() { const f = this.c.scene.fog as THREE.FogExp2 | null; if (f && this.fogBase >= 0) f.density = this.fogBase; this.fogBase = -1; const p = this.c.player; p.gravity = 14; p.jumpV = p.jumpBase; p.speedScale = 1; }
   protected applyMutator(r: number) {
     this.resetMutator(); this.mutator = ''; if (r === 0 || !this.allowed.length) return; const m = this.allowed[Math.floor(this.rand() * this.allowed.length)]; this.mutator = m; const p = this.c.player;
     if (m === 'fog') { const f = this.c.scene.fog as THREE.FogExp2 | null; if (f) { this.fogBase = f.density; f.density *= 2.6; } }
     else if (m === 'rush') { this.totalTime *= 0.8; this.timeLeft *= 0.8; }
-    else if (m === 'lowgrav') { p.gravity = 5; p.jumpV = 6.5; }
+    else if (m === 'lowgrav') { p.gravity = 5; p.jumpV = p.jumpBase * 1.2; }
     else if (m === 'hazards') { for (let i = 0; i < 5 + r; i++) { const pt = this.pickPoint(8); const h = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 0.12, 24), glowMat(0xff4455)); h.position.set(pt.x, 0.12, pt.z); h.userData.hazard = true; (h.material as THREE.MeshBasicMaterial).transparent = true; (h.material as THREE.MeshBasicMaterial).opacity = 0.55; h.add(halo(0xff4455, 6)); this.group.add(h); } }
     this.c.toast(`⚡ Mutator: ${MUTATORS[m]}`);
   }
@@ -63,7 +63,7 @@ abstract class Base implements Minigame {
 class Collect extends Base {
   left = 0; targets: THREE.Object3D[] = []; chain = 0; lastPick = -99; sinceLast = 0;
   constructor(id: MinigameId, c: Ctx, private color: number, private base: number, private radius: number, private hunt = false) { super(id, c); this.alwaysDrift = !hunt; this.hint = hunt ? 'Ornaments are hidden. Use the Hot/Cold meter; a blue arrow appears if you are stuck for 12 seconds.' : 'Mugs wander off! Grab several in a row for chain bonus time.'; }
-  targetPositions() { if (this.hunt && this.sinceLast < 12) return []; return this.targets.filter(m => m.visible).map(m => m.position); }
+  targetPositions() { if (this.hunt && this.sinceLast < 12 && !this.c.ab?.sight) return []; return this.targets.filter(m => m.visible).map(m => m.position); }
   private warm() { let d = 1e9; for (const m of this.targets) if (m.visible) d = Math.min(d, Math.hypot(m.position.x - this.c.player.pos.x, m.position.z - this.c.player.pos.z)); return d < 12 ? 'Hot 🔥' : d < 30 ? 'Warm' : d < 60 ? 'Cool' : 'Cold ❄'; }
   info() { return `${this.title} — round ${this.round + 1}/${this.rounds} · ${this.left} left · ${this.hunt ? this.warm() + ' · ' : this.chain > 1 ? `chain x${this.chain} · ` : ''}${Math.max(0, this.timeLeft).toFixed(0)}s`; }
   setup(r: number) { const n = this.base + r * 2 + Math.floor(this.c.level / 25); this.left = n; this.targets = []; this.chain = 0; this.sinceLast = 0; this.timer(40 + n * 9);
@@ -89,7 +89,7 @@ class Rhythm extends Base {
   allowed = ['rush']; hits = 0; need = 0; tried = 0; last = -1; combo = 0; hint = 'Press SPACE when the ring on screen lines up with the lights pulsing. Combos of 5 score double.';
   info() { return `${this.title} — round ${this.round + 1}/${this.rounds} · ${this.hits}/${this.need} in time · press SPACE on the beat`; }
   setup(r: number) { this.need = 10 + r * 4; this.hits = 0; this.tried = 0; this.timer(30 + this.need * 2.2); }
-  press(code: string) { if (code !== 'Space' || this.done) return; const p = (this.c.beatPos() / 2) % 1; const off = Math.min(p, 1 - p); if (off < 0.16) { this.combo++; this.hits += this.combo >= 5 ? 2 : 1; this.c.sfx('hit'); this.c.toast(this.combo >= 5 ? `Perfect! x${this.combo} combo` : 'Perfect!'); } else { this.combo = 0; this.hits = Math.max(0, this.hits - 1); this.c.sfx('miss'); this.c.toast('Off beat'); } if (this.hits >= this.need) this.nextRound(); }
+  press(code: string) { if (code !== 'Space' || this.done) return; const p = (this.c.beatPos() / 2) % 1; const off = Math.min(p, 1 - p); if (off < 0.16 * (this.c.ab?.rhythm ?? 1)) { this.combo++; this.hits += this.combo >= 5 ? 2 : 1; this.c.sfx('hit'); this.c.toast(this.combo >= 5 ? `Perfect! x${this.combo} combo` : 'Perfect!'); } else { this.combo = 0; this.hits = Math.max(0, this.hits - 1); this.c.sfx('miss'); this.c.toast('Off beat'); } if (this.hits >= this.need) this.nextRound(); }
   tick() { /* beat-driven */ }
 }
 

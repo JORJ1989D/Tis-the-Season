@@ -14,6 +14,11 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'visit-25', name: 'Wanderer', desc: 'Visit 25 displays', test: d => Object.keys(d.stats.visits).length >= 25 },
   { id: 'hour', name: 'Cozy Hour', desc: 'Play for one hour', test: d => d.stats.playSeconds >= 3600 },
   { id: 'snowballer', name: 'Snowballer', desc: 'Throw 100 snowballs', test: d => d.stats.throws >= 100 },
+  { id: 'secret-1', name: 'Switch Hunter', desc: 'Find a hidden light switch', test: d => d.secrets.length >= 1 },
+  { id: 'secret-5', name: 'Master of Switches', desc: 'Find 5 hidden light switches', test: d => d.secrets.length >= 5 },
+  { id: 'helper-3', name: 'Good Neighbor', desc: 'Finish 3 character requests', test: d => Object.values(d.quests).reduce((a, q) => a + q.length, 0) >= 3 },
+  { id: 'helper-15', name: 'Holiday Helper', desc: 'Finish 15 character requests', test: d => Object.values(d.quests).reduce((a, q) => a + q.length, 0) >= 15 },
+  { id: 'moment-3', name: 'Showtime', desc: 'Trigger 3 flagship moments', test: d => d.moments.length >= 3 },
   { id: 'photographer', name: 'Photographer', desc: 'Take 5 photos with F', test: d => d.stats.photos >= 5 }
 ];
 export function newlyUnlocked(d: SaveData, total: number): Achievement[] {

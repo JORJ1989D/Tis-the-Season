@@ -10,6 +10,7 @@ const BLURB: Record<LandmarkKind, string> = {
   garage: 'The garage door glows with rows of twinkling lights, with more wrapped around every corner.',
   barn: 'The barn roofline and doors are outlined in chasing lights, a landmark you can see from the lane.',
   inflatable: 'Dozens of glowing inflatables, from Santas and snowmen to penguins, reindeer and snow globes, fill the yard.',
+  flagship: 'A hand-built centerpiece unique to this display, with its own scripted light show you can trigger by stepping into the glowing ring.',
   hillside: 'Rows of lights follow the contours of the hillside, with light trees and a giant tree outline above.',
   tree: 'Spirals of bulbs wind up the branches and pulse in time with the carol.',
   spire: 'Strings of light stream from the base to the tip and ripple upward on the beat.',

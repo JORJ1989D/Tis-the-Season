@@ -17,9 +17,12 @@ import { Bursts } from './fx';
 import { glowTexture } from './textures';
 import { Tour } from './tour';
 import { Cast, VIEW_LABEL } from './cast';
-import { CHARACTERS, SHOWS, type Show } from './characters';
+import { CHARACTERS, SHOWS, buildCharacter, type Show } from './characters';
 import { mulberry32 } from './rng';
 import { ITEMS, CHAR_PRICE, DECOR_TYPES, DECOR_NAME, MAX_PLACED, ownsChar, ownsDecor, buy, makeDecor, type DecorType } from './shop';
+import { ABILITIES } from './abilities';
+import { makeQuests, type Quest } from './quests';
+import { isFlagship, momentTriggered, type Moment } from './flagship';
 import { HOWTO, howToText, TUTORIAL, pickObjective, CANDY, assistScale, type Objective } from './guide';
 import { ACHIEVEMENTS, newlyUnlocked } from './achievements';
 
@@ -93,7 +96,7 @@ function tutorialTick() {
 }
 function skipTutorial() { if (tut) { tut = null; toast('Tutorial skipped. Press H any time for help.', 2500); } }
 function currentObjective(): Objective {
-  const d = def!, w = world!; return pickObjective({ mobile, sceneName: d.name, hasSanta: !!w.santa, santaDone, games: d.minigames.map((id, index) => ({ id, title: MINIGAME_INFO[id].title, index, stars: data.stars[d.id]?.[id] ?? 0 })), giftsLeft: w.gifts.filter(g => g.visible).length, goldenLeft: w.golden.visible, toured });
+  const d = def!, w = world!; return pickObjective({ mobile, sceneName: d.name, hasSanta: !!w.santa, santaDone, games: d.minigames.map((id, index) => ({ id, title: MINIGAME_INFO[id].title, index, stars: data.stars[d.id]?.[id] ?? 0 })), giftsLeft: w.gifts.filter(g => g.visible).length, goldenLeft: w.golden.visible, toured, ...objExtras() });
 }
 /** Refreshes the objective card, its contextual sub-line, and the arrow targets. Runs a few times a second. */
 function updateObjective() {
@@ -102,9 +105,10 @@ function updateObjective() {
   const giftsVis = w.gifts.filter(g => g.visible).map(g => g.position);
   if (active) { if (!mobile) { el.style.display = 'none'; return; } label = (practice ? 'PRACTICE · ' : '') + active.title.toUpperCase(); text = active.hint; }
   else if (tut) { const st = TUTORIAL[tut.step]; label = `TUTORIAL ${tut.step + 1}/${TUTORIAL.length}`; text = st.text(mobile); pct = tut.step / TUTORIAL.length; sub = mobile ? '' : 'Press Enter to skip'; if (st.key === 'gift') objTargets = giftsVis; }
-  else { const o = currentObjective(); text = o.text; if (o.kind === 'santa' && w.santa) objTargets = [new THREE.Vector3(w.santa.x, 0, w.santa.z)]; else if (o.kind === 'gift') objTargets = giftsVis; else if (o.kind === 'golden') objTargets = [w.golden.position];
+  else { const o = currentObjective(); text = o.text; objTargets = objectiveTargets(o.kind, giftsVis); if (o.kind === 'santa' && w.santa) objTargets = [new THREE.Vector3(w.santa.x, 0, w.santa.z)]; else if (o.kind === 'gift') objTargets = giftsVis; else if (o.kind === 'golden') objTargets = [w.golden.position];
+    const sd = w.secret ? Math.hypot(w.secret.pos.x - player.pos.x, w.secret.pos.z - player.pos.z) : 1e9; const ab = ability();
     const P = player.pos; const near = (v: { x: number; z: number }) => Math.hypot(v.x - P.x, v.z - P.z);
-    if (w.santa && !santaDone && near(w.santa) < 16) sub = '🎅 Walk up to Santa to get a candy cane'; else if (w.golden.visible && near(w.golden.position) < 28) sub = '✨ The golden gift is very close'; else if (giftsVis.some(g => near(g) < 12)) sub = '🎁 A gift is just nearby';
+    if (!data.secrets.includes(d.id) && !secretUsed && sd < 45) { sub = '🔔 You hear a faint hum nearby…'; if ((ab.light || ab.sight) && sd < 85) { objTargets = [w.secret.pos]; sub = '🔴 Your senses pick up a glowing switch nearby'; } } else if (w.santa && !santaDone && near(w.santa) < 16) sub = '🎅 Walk up to Santa to get a candy cane'; else if (w.golden.visible && near(w.golden.position) < 28) sub = '✨ The golden gift is very close'; else if (giftsVis.some(g => near(g) < 12)) sub = '🎁 A gift is just nearby';
     else { const lm = w.landmarks.find(l => l.kind !== 'intro' && near(l.pos) < 11); if (lm) sub = `📍 ${lm.label}`; } }
   const html = `<b>${esc(label)}</b><span>${esc(text)}</span>${sub ? `<em>${esc(sub)}</em>` : ''}${pct >= 0 ? `<u style="width:${Math.round(pct * 100)}%"></u>` : ''}`;
   el.style.display = text ? 'block' : 'none'; if (html !== objHtml) { objHtml = html; el.innerHTML = html; }
@@ -115,6 +119,73 @@ function showHowTo(i: number) {
   modal(MINIGAME_INFO[id].title, howToText(id, mobile), [{ label: 'Practice (no stars)', cb: () => { markHow(id); startMinigame(i, { skipHow: true, practice: true }); } }, { label: 'Not now' }, { label: 'Start', cb: () => { markHow(id); startMinigame(i, { skipHow: true }); } }]);
 }
 const markHow = (id: string) => { if (!data.seenHow.includes(id)) { data.seenHow.push(id); save(data); } };
+
+// ---- quests, secrets, moments, events and abilities ----
+const ability = () => ABILITIES[(CHARACTERS.find(c => c.id === data.settings.avatar) ?? CHARACTERS[0]).show];
+let noseLight: THREE.PointLight | null = null, quests: Quest[] = [], questCool = 0, secretUsed = false, bonus: { pos: THREE.Vector3; mesh: THREE.Group; until: number } | null = null, evT = 75, wishUntil = 0;
+const qModels = new Map<string, { gm: THREE.Group; lost?: THREE.Group; lm?: THREE.Group }>(); const momentCool = new Map<Moment, number>();
+function applyAbility() {
+  const a = ability(); player.abilitySpeed = a.speed; player.jumpBase = 5.5 * a.jump; player.jumpV = player.jumpBase;
+  if (!world) return; if (a.light && !noseLight) { noseLight = new THREE.PointLight(0xff3a3a, 70, 30, 1.6); world.scene.add(noseLight); } else if (!a.light && noseLight) { world.scene.remove(noseLight); noseLight = null; }
+}
+function gem(col: number, s = 1) { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.35 * s), new THREE.MeshBasicMaterial({ color: col, toneMapped: false }))); const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); h.scale.setScalar(2.6 * s); g.add(h); return g; }
+function setupQuests() {
+  quests = []; qModels.clear(); if (!world || !def) return; const w = world;
+  quests = makeQuests(def.id, def.seed, w.points, w.landmarks.map(l => ({ label: l.label, kind: l.kind, pos: l.pos })), CHARACTERS.map(c => ({ id: c.id, name: c.name })), w.spawn, data.quests[def.id] ?? []);
+  for (const q of quests) { const rig = buildCharacter(q.giverId, 0.3); rig.group.position.set(q.x, 0, q.z); rig.group.rotation.y = Math.atan2(w.spawn.x - q.x, w.spawn.z - q.z); w.scene.add(rig.group); const gm = gem(0xffd34a); gm.position.set(q.x, rig.height + 1.1, q.z); gm.visible = q.state !== 'done'; w.scene.add(gm); w.obstacles.push({ x: q.x, z: q.z, hw: 0.6, hd: 0.6 }); qModels.set(q.id, { gm }); }
+}
+function activateQuest(q: Quest) {
+  if (!world) return; q.state = 'active'; q.base = data.stats.gifts; const m = qModels.get(q.id); if (m) m.gm.visible = false;
+  if (q.kind === 'find' && q.targetId && m) { const rig = buildCharacter(q.targetId, 0.3); rig.group.position.set(q.tx!, 0, q.tz!); rig.group.rotation.y = Math.random() * 6.28; world.scene.add(rig.group); const lm = gem(0x66ccff); lm.position.set(q.tx!, rig.height + 1.1, q.tz!); world.scene.add(lm); world.obstacles.push({ x: q.tx!, z: q.tz!, hw: 0.6, hd: 0.6 }); m.lost = rig.group; m.lm = lm; }
+  toast(`📋 Request: ${q.title}`, 3500); music.sfx('pickup'); haptic(10);
+}
+function completeQuest(q: Quest) {
+  if (!def || q.state === 'done') return; q.state = 'done'; (data.quests[def.id] ??= []).push(q.id); addCandy(CANDY.quest); const m = qModels.get(q.id); if (m) { m.gm.visible = false; if (m.lm) m.lm.visible = false; }
+  bursts?.burst(new THREE.Vector3(q.x, 2, q.z), 0xffd34a, 50); music.sfx('win'); haptic(20); toast(`✅ ${q.title}: done! +${CANDY.quest} 🍬`, 3500); checkAchievements();
+}
+function photoQuestCheck() {
+  const q = quests.find(x => x.state === 'active' && x.kind === 'photo'); if (!q || !world) return; const dx = q.lx! - player.pos.x, dz = q.lz! - player.pos.z, d = Math.hypot(dx, dz); const f = player.dir(); const h = Math.hypot(f.x, f.z) || 1;
+  if (d < 55 && (dx / d) * (f.x / h) + (dz / d) * (f.z / h) > 0.8) completeQuest(q); else toast('Not quite: get closer and face the landmark', 2500);
+}
+function questTick(now: number, time: number) {
+  for (const q of quests) { const m = qModels.get(q.id); if (m) { m.gm.position.y += Math.sin(time * 2.4 + q.x) * 0.004; m.gm.rotation.y = time; if (m.lm) m.lm.rotation.y = time; }
+    if (q.state === 'idle' && !paused && !tour && !active && now > questCool && Math.hypot(player.pos.x - q.x, player.pos.z - q.z) < 3.6) { questCool = now + 25000; modal(q.giverName, q.ask, [{ label: 'Not now' }, { label: 'Accept', cb: () => activateQuest(q) }]); }
+    else if (q.state === 'active') { if (q.kind === 'find' && Math.hypot(player.pos.x - q.tx!, player.pos.z - q.tz!) < 3.8) completeQuest(q); else if (q.kind === 'fetch' && data.stats.gifts - q.base >= q.need!) completeQuest(q); } }
+}
+function objExtras() {
+  const w = world!, d = def!; const aq = quests.find(q => q.state === 'active'); const idle = quests.filter(q => q.state === 'idle').length; const mo = w.moments.find(m => (momentCool.get(m) ?? 0) < performance.now());
+  return { bonus: bonus ? `✨ A sparkling gift appeared! ${Math.max(0, Math.ceil((bonus.until - performance.now()) / 1000))}s left` : undefined,
+    quest: aq ? aq.title + (aq.kind === 'fetch' ? ` (${Math.min(aq.need!, data.stats.gifts - aq.base)}/${aq.need})` : '') : undefined,
+    momentText: mo && !data.moments.includes(d.id) ? `Step into the glowing ring: ${mo.title}` : undefined,
+    helper: idle ? `Help a character: walk up to the golden gem ◆ (${idle} waiting)` : undefined, secretLeft: !data.secrets.includes(d.id) };
+}
+function objectiveTargets(kind: string, giftsVis: THREE.Vector3[]): THREE.Vector3[] {
+  const w = world!; if (kind === 'bonus' && bonus) return [bonus.pos]; if (kind === 'moment') return w.moments.map(m => new THREE.Vector3(m.x, 0, m.z)); if (kind === 'helper') return quests.filter(q => q.state === 'idle').map(q => new THREE.Vector3(q.x, 0, q.z));
+  if (kind === 'quest') { const q = quests.find(x => x.state === 'active'); if (!q) return []; return q.kind === 'find' ? [new THREE.Vector3(q.tx!, 0, q.tz!)] : q.kind === 'fetch' ? giftsVis : [new THREE.Vector3(q.lx!, 0, q.lz!)]; } return [];
+}
+function momentsTick(now: number, time: number) {
+  if (!world || !def) return; for (const m of world.moments) { const cool = momentCool.get(m) ?? 0; m.ring.visible = now > cool; if (now <= cool || Math.hypot(player.pos.x - m.x, player.pos.z - m.z) > m.r) continue;
+    momentCool.set(m, now + m.seconds * 1000 + 15000); toast(`🎆 ${m.title}: ${m.text}`, 5500); finaleUntil = Math.max(finaleUntil, now + m.seconds * 1000); music.sfx('win'); haptic(20); momentTriggered(m, time);
+    for (let i = 0; i < 6; i++) setTimeout(() => { if (world && bursts) bursts.burst(new THREE.Vector3(m.x + (Math.random() - 0.5) * 36, 18 + Math.random() * 18, m.z + (Math.random() - 0.5) * 36), [0xff4455, 0xffd34a, 0x66ccff, 0xff8cff][i % 4], 80); }, i * 450);
+    if (!data.moments.includes(def.id)) { data.moments.push(def.id); addCandy(CANDY.moment); setTimeout(() => toast(`+${CANDY.moment} 🍬 for your first ${m.title}`, 2500), 3000); checkAchievements(); } }
+}
+function secretTick(now: number) {
+  if (!world || !def || secretUsed || tour) return; const s = world.secret; if (Math.hypot(s.pos.x - player.pos.x, s.pos.z - player.pos.z) > 2.6) return; secretUsed = true;
+  finaleUntil = Math.max(finaleUntil, now + 20000); music.sfx('win'); haptic(30); bursts?.burst(s.pos, 0xff3344, 70); toast('💡 You found the hidden light switch! The whole display lights up!', 4500);
+  if (!data.secrets.includes(def.id)) { data.secrets.push(def.id); addCandy(CANDY.secret); setTimeout(() => toast(`+${CANDY.secret} 🍬 secret found`, 2500), 3500); checkAchievements(); }
+}
+function eventsTick(dt: number, now: number) {
+  if (!world || !def) return; const P = player.pos;
+  if (wishUntil > now && player.pitch > 0.45) { wishUntil = 0; addCandy(CANDY.wish); music.sfx('pickup'); toast(`🌠 Your wish comes true! +${CANDY.wish} 🍬`, 3000); }
+  if (bonus) { bonus.mesh.rotation.y += dt; if (Math.hypot(bonus.pos.x - P.x, bonus.pos.z - P.z) < 2.4) { addCandy(CANDY.bonus); bursts?.burst(bonus.pos, 0xffd34a, 60); music.sfx('win'); toast(`✨ Sparkling gift! +${CANDY.bonus} 🍬`, 2500); world.scene.remove(bonus.mesh); bonus = null; } else if (now > bonus.until) { toast('The sparkling gift faded away…', 2500); world.scene.remove(bonus.mesh); bonus = null; } }
+  if (tut || active || tour || paused) return; evT -= dt; if (evT > 0) return; evT = 110 + Math.random() * 90;
+  const k = ['bonus', 'show', 'star', 'snow', 'carol'][Math.floor(Math.random() * 5)];
+  if (k === 'bonus' && !bonus) { const pts = world.points.filter(p => Math.hypot(p.x - P.x, p.z - P.z) > 25); const p = pts[Math.floor(Math.random() * pts.length)] ?? world.points[0]; const g = gem(0xffd34a, 2); g.position.set(p.x, 1.6, p.z); world.scene.add(g); bonus = { pos: new THREE.Vector3(p.x, 1.6, p.z), mesh: g, until: now + 45000 }; toast('✨ A sparkling gift just appeared! Find it before it fades.', 4000); music.sfx('pickup'); }
+  else if (k === 'show') { finaleUntil = Math.max(finaleUntil, now + 14000); toast('✨ The lights break into a surprise synchronized show!', 3500); music.sfx('win'); }
+  else if (k === 'star') { wishUntil = now + 8000; toast('🌠 A shooting star! Look up to the sky and make a wish.', 4500); const a = Math.random() * 6.28; for (let i = 0; i < 10; i++) setTimeout(() => bursts?.burst(new THREE.Vector3(P.x + Math.cos(a) * (60 - i * 8), 70 - i * 3, P.z + Math.sin(a) * (60 - i * 8)), 0xfff1a8, 10), i * 140); }
+  else if (k === 'snow') { const m = world.snow.material as THREE.PointsMaterial; const sz = m.size; m.size = sz * 2.2; toast('❄ A snow flurry rolls in…', 3000); const w0 = world; setTimeout(() => { if (world === w0) m.size = sz; }, 25000); }
+  else { toast('🎶 Carolers nearby begin to sing. Listen closely!', 3500); music.sfx('beat'); }
+}
 
 // ---- decorations and effects bought with candy canes ----
 let placedObjs: THREE.Object3D[] = [], trailT = 0, fwT = 0, aura: THREE.Sprite | null = null;
@@ -158,7 +229,7 @@ function startScene(s: SceneDef, opts: { tour?: boolean } = {}) {
       giftsRound = new Set(data.giftsFound[s.id] ?? []); world.gifts.forEach((g, i) => { g.visible = !giftsRound.has(i); }); world.golden.visible = !data.goldenFound.includes(s.id);
       cast.npcs = []; { const dq: Record<Quality, number> = { potato: 0.15, low: 0.3, medium: 0.55, high: 0.8, ultra: 1, supercomputer: 1 }; cast.detail = Math.min(dq[quality], mobile ? 0.55 : 1); cast.avatarDetail = Math.max(cast.detail, mobile ? 0.55 : quality === 'potato' || quality === 'low' ? 0.55 : 1); } cast.view = data.settings.defaultView; cast.attach(world.scene, data.settings.avatar); document.body.classList.toggle('view-other', cast.view !== 'first'); castRand = mulberry32(s.seed + 5); cast.populate(world.scene, world.obstacles, world.size, Math.min(QUALITY[quality].npcs, mobile ? 6 : 99), castRand);
       resize(); overlay.classList.add('hidden'); hud.classList.remove('hidden'); paused = false; player.lock(); void wakeLock();
-      buildPlaced(); data.last = s.id; data.stats.visits[s.id] = (data.stats.visits[s.id] ?? 0) + 1; save(data); history.replaceState(null, '', '#' + s.id); document.title = `${s.name} – OneShotD`;
+      buildPlaced(); noseLight = null; secretUsed = false; bonus = null; evT = 75; wishUntil = 0; momentCool.clear(); questCool = performance.now() + 4000; setupQuests(); applyAbility(); data.last = s.id; data.stats.visits[s.id] = (data.stats.visits[s.id] ?? 0) + 1; save(data); history.replaceState(null, '', '#' + s.id); document.title = `${s.name} – OneShotD`;
       if (opts.tour) beginTour(); else { toast(`${s.name} — ${s.place}`); if (!data.tutorialDone) startTutorial(); }
       checkAchievements();
     } catch (e) { fatal(String((e as Error).message)); }
@@ -169,7 +240,7 @@ function startMinigame(i: number, opts: { skipHow?: boolean; practice?: boolean 
   if (!world || !def || !def.minigames[i]) return; const id = def.minigames[i];
   if (!opts.skipHow && !data.seenHow.includes(id)) { showHowTo(i); return; }
   active?.dispose(); practice = !!opts.practice; gamesStarted++; const fails = failCount[`${def.id}:${id}`] ?? 0;
-  active = createMinigame(id, { world, player, scene: world.scene, camera, beatPos: () => music.position(performance.now() / 1000), toast, seed: def.seed, level: def.index, timeScale: timeScale() * assistScale(totalStars(data) > 0, fails) * (practice ? 3 : 1), burst: (p, c) => bursts?.burst(p, c), sfx: k => music.sfx(k) });
+  active = createMinigame(id, { world, player, scene: world.scene, camera, beatPos: () => music.position(performance.now() / 1000), toast, seed: def.seed, level: def.index, timeScale: timeScale() * assistScale(totalStars(data) > 0, fails) * (practice ? 3 : 1) * ability().time, ab: { rhythm: ability().rhythm, sight: ability().sight }, burst: (p, c) => bursts?.burst(p, c), sfx: k => music.sfx(k) });
   active.best = data.best[`${def.id}:${id}`]; active.start(); toast(practice ? `Practice: ${active.title}. No stars, extra time.` : fails >= 2 ? `${active.title}: extra time on this try` : `${active.title}: ${MINIGAME_INFO[id].blurb}`, 3200);
 }
 function finishMinigame() {
@@ -230,7 +301,7 @@ function help() {
   if (!def || helpOpen) return; helpOpen = true; paused = true; document.exitPointerLock?.(); overlay.classList.remove('hidden');
   const obj = world ? currentObjective().text : ''; const games = def.minigames.map(id => `<p><b>${esc(MINIGAME_INFO[id].title)}</b><br/>${esc(HOWTO[id].goal)}<br/>${esc(mobile ? HOWTO[id].touch : HOWTO[id].pc)}</p>`).join('');
   const ctl = mobile ? 'Left stick: move (push to the edge to run)<br/>Drag the right side of the screen: look around<br/>Act: throw (hold to charge), photograph, or hit the beat<br/>Jump and Run buttons · 👁 first person, third person or drone view · 🎮 pick a minigame · 🎥 automated tour · 📷 photo · ↻ retry · ☰ menu<br/>Tip: add this page to your Home Screen for full screen' : 'WASD / arrows move · Shift run · Space jump · Mouse look<br/>V camera view (first person, third person, drone) · 1–5 start minigame · 0 free roam · R restart minigame<br/>T automated landmark tour (←/→ skip, T exits) · Hold click to charge a snowball<br/>F photo (saved as PNG) · M mute · F3 fps · P or Esc menu · H this help<br/>Gamepad: sticks move/look · A jump · B run · RT act';
-  overlayBox.innerHTML = `<h2>How to play</h2><div class="sheet"><p><b>Your goal right now</b><br/>${esc(obj)}</p><p>Walk around the display, collect gifts 🎁 for candy canes 🍬, and play minigames for stars ★. The blue arrow and minimap point at your current target.</p><p><b>Controls</b><br/>${ctl}</p><p><b>Minigames</b></p>${games}</div><button class="sec" id="replayTut">Replay tutorial</button><button id="closeHelp">Done</button>`;
+  const ab = ability(); overlayBox.innerHTML = `<h2>How to play</h2><div class="sheet"><p><b>Your goal right now</b><br/>${esc(obj)}</p><p><b>Your ability: ${esc(ab.name)}</b><br/>${esc(ab.desc)}</p><p>Walk around the display, collect gifts 🎁 for candy canes 🍬, and play minigames for stars ★. The blue arrow and minimap point at your current target.</p><p><b>Controls</b><br/>${ctl}</p><p><b>Minigames</b></p>${games}</div><button class="sec" id="replayTut">Replay tutorial</button><button id="closeHelp">Done</button>`;
   const close = () => { helpOpen = false; overlay.classList.add('hidden'); paused = false; player.lock(); };
   $('closeHelp').onclick = close; $('replayTut').onclick = () => { close(); data.tutorialDone = false; startTutorial(); };
 }
@@ -276,7 +347,7 @@ for (const ev of ['orientationchange']) addEventListener(ev, () => setTimeout(re
 
 // ---- menu ----
 const EMOJI: Record<string, string> = { farm: '🚜', tree: '🎄', street: '🏘️', market: '🛍️', garden: '🌲', zoo: '🦌', drive: '🚗', tower: '🗼', village: '🏡', square: '⛲', water: '⛵', castle: '🏰' };
-const APP_VERSION = '0.12.0';
+const APP_VERSION = '0.13.0';
 type TabId = 'tours' | 'people' | 'shop' | 'awards' | 'settings';
 const tabScroll: Record<string, number> = {}; let currentTab: TabId = 'tours';
 const QDESC = (q: Quality) => { const c = QUALITY[q]; return `${c.label}: up to ${c.bulbCap.toLocaleString()} bulbs drawn, ${c.shadowMap ? 'shadows ' + c.shadowMap + 'px' : 'no shadows'}, ${c.bloom ? 'glow bloom' : 'no bloom'}, ${c.npcs} wandering characters, ${Math.round(c.pixelRatio * 100)}% resolution.`; };
@@ -305,7 +376,7 @@ function showMenu(resume: boolean) {
    <div class="hdr" id="gridHdr">Displays</div><div class="group" id="grid" role="list"></div>
   </section>
   <section class="tab hidden" id="tab-people" role="tabpanel">
-   <div class="card static"><div class="ico big" style="background:${showHue[curChar.show]}">🎭</div><div class="rt"><div class="rs cap">You are playing as</div><div class="rn" id="curName">${esc(curChar.name)}</div><div class="rs" id="curAbout">${esc(SHOWS[curChar.show])}</div></div></div>
+   <div class="card static"><div class="ico big" style="background:${showHue[curChar.show]}">🎭</div><div class="rt"><div class="rs cap">You are playing as</div><div class="rn" id="curName">${esc(curChar.name)}</div><div class="rs" id="curAbout">${esc(SHOWS[curChar.show])} · ${ABILITIES[curChar.show].name}: ${ABILITIES[curChar.show].desc}</div></div></div>
    <div class="btnrow"><button class="sec" id="randChar">🎲 Random character</button></div>
    <div class="searchrow"><div class="search"><span class="mag">⌕</span><input id="cq" type="search" placeholder="Search ${CHARACTERS.length} characters" aria-label="Search characters" autocomplete="off"/><button class="clr hidden" id="cqclr" aria-label="Clear search">✕</button></div></div>
    <div class="chips" id="showChips">${(Object.keys(SHOWS) as Show[]).map(k => `<button class="chip ${k === chShow ? 'on' : ''}" data-show="${k}">${SHOWS[k].replace(/ \(1964\)/, '')} · ${CHARACTERS.filter(c => c.show === k).length}</button>`).join('')}</div>
@@ -337,7 +408,7 @@ function showMenu(resume: boolean) {
   <nav class="tabbar" id="tabbar" role="tablist">${tabs.map(t => `<button role="tab" data-tab="${t.id}" aria-selected="${t.id === currentTab}" class="${t.id === currentTab ? 'on' : ''}"><span class="ti">${t.icon}</span><span class="tl">${t.label}</span>${t.id === 'awards' && data.achievements.length ? `<i class="bdg">${data.achievements.length}</i>` : ''}</button>`).join('')}</nav>`;
   const clock = () => { const d = new Date(); $('clock').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }; clock();
   const grid = $('grid');
-  const row = (s: SceneDef) => { const st = sceneStars(s.id), mx = s.minigames.length * 3; return `<div class="row" role="listitem" tabindex="0" data-id="${s.id}" title="${esc(s.description)}"><div class="ico" style="background:${hue[s.palette]}">${EMOJI[s.archetype] ?? '🎄'}</div><div class="rt"><div class="rn">${s.index}. ${esc(s.name)}${s.id === 'kermit-tyree-farm' ? '<i class="new">NEW</i>' : ''}${s.id === data.last ? '<i class="new gray">LAST</i>' : ''}</div><div class="rs">${esc(s.place)}, ${esc(s.country)} · level ${s.difficulty}</div><div class="rs">${sceneDone(s) ? '<b class="ok">✔ Complete</b> · ' : ''}★ ${st}/${mx} · 🎁 ${(data.giftsFound[s.id] ?? []).length}/20${data.goldenFound.includes(s.id) ? ' 🌟' : ''}</div><div class="pbar"><i style="width:${Math.round(st / mx * 100)}%"></i></div></div><button class="tourbtn" data-tour="${s.id}" aria-label="Automated tour of ${esc(s.name)}">Tour</button><button class="fav" data-fav="${s.id}" aria-label="Favorite">${data.favorites.includes(s.id) ? '★' : '☆'}</button><span class="chev">›</span></div>`; };
+  const row = (s: SceneDef) => { const st = sceneStars(s.id), mx = s.minigames.length * 3; return `<div class="row" role="listitem" tabindex="0" data-id="${s.id}" title="${esc(s.description)}"><div class="ico" style="background:${hue[s.palette]}">${EMOJI[s.archetype] ?? '🎄'}</div><div class="rt"><div class="rn">${s.index}. ${esc(s.name)}${s.id === 'kermit-tyree-farm' ? '<i class="new">NEW</i>' : ''}${isFlagship(s.id) ? '<i class="new gold">FLAGSHIP</i>' : ''}${s.id === data.last ? '<i class="new gray">LAST</i>' : ''}</div><div class="rs">${esc(s.place)}, ${esc(s.country)} · level ${s.difficulty}${isFlagship(s.id) ? '' : ' · quick visit'}</div><div class="rs">${sceneDone(s) ? '<b class="ok">✔ Complete</b> · ' : ''}★ ${st}/${mx} · 🎁 ${(data.giftsFound[s.id] ?? []).length}/20${data.goldenFound.includes(s.id) ? ' 🌟' : ''}</div><div class="pbar"><i style="width:${Math.round(st / mx * 100)}%"></i></div></div><button class="tourbtn" data-tour="${s.id}" aria-label="Automated tour of ${esc(s.name)}">Tour</button><button class="fav" data-fav="${s.id}" aria-label="Favorite">${data.favorites.includes(s.id) ? '★' : '☆'}</button><span class="chev">›</span></div>`; };
   const renderGrid = () => {
     let list = scenes.filter(s => (region === 'All' || s.region === region) && (s.name + ' ' + s.place + ' ' + s.country).toLowerCase().includes(q.toLowerCase()) && (status === 'all' || (status === 'complete' ? sceneDone(s) : status === 'incomplete' ? !sceneDone(s) : data.favorites.includes(s.id))));
     if (sort === 'name') list = [...list].sort((a, b) => a.name.localeCompare(b.name)); else if (sort === 'stars') list = [...list].sort((a, b) => sceneStars(b.id) - sceneStars(a.id)); else if (sort === 'country') list = [...list].sort((a, b) => a.country.localeCompare(b.country)); else if (sort === 'difficulty') list = [...list].sort((a, b) => a.difficulty - b.difficulty);
@@ -370,7 +441,7 @@ function showMenu(resume: boolean) {
     chars.innerHTML = list.map(c => { const own = ownsChar(data, c.id); return `<div class="row ${own ? '' : 'locked'}" role="listitem" tabindex="0" data-ch="${c.id}" aria-selected="${c.id === data.settings.avatar}"><div class="ico" style="background:${showHue[c.show]}">${c.id === data.settings.avatar ? '✓' : own ? '🎭' : '🔒'}</div><div class="rt"><div class="rn">${esc(c.name)}</div><div class="rs wrap2">${esc(c.about)}</div></div>${c.id === data.settings.avatar ? '<b class="ok">Selected</b>' : own ? '<span class="chev">›</span>' : `<b class="price">${CHAR_PRICE} 🍬</b>`}</div>`; }).join('') || `<div class="empty"><div class="eico">🎭</div><div class="rn">No characters found</div></div>`;
     chars.querySelectorAll<HTMLElement>('[data-ch]').forEach(r => { const pick = () => { haptic(); const cid = r.dataset.ch!; const ch = CHARACTERS.find(x => x.id === cid)!; if (!ownsChar(data, cid)) { purchase(`character:${cid}`, ch.name, CHAR_PRICE, () => { setAvatar(cid); renderChars(); }); return; } setAvatar(cid); renderChars(); }; r.onclick = pick; r.onkeydown = e => { if ((e as KeyboardEvent).key === 'Enter') pick(); }; });
   };
-  const setAvatar = (id: string) => { data.settings.avatar = id; save(data); if (world) cast.setAvatar(id); const c = CHARACTERS.find(x => x.id === id)!; $('curName').textContent = c.name; $('curAbout').textContent = SHOWS[c.show]; };
+  const setAvatar = (id: string) => { data.settings.avatar = id; save(data); if (world) cast.setAvatar(id); const c = CHARACTERS.find(x => x.id === id)!; $('curName').textContent = c.name; $('curAbout').textContent = `${SHOWS[c.show]} · ${ABILITIES[c.show].name}: ${ABILITIES[c.show].desc}`; applyAbility(); };
   renderChars();
   const on = (id: string, ev: string, f: (e: Event) => void) => ($(id) as HTMLElement).addEventListener(ev, f);
   const v = (e: Event) => (e.target as HTMLInputElement).value; const ck = (e: Event) => (e.target as HTMLInputElement).checked; const sv = () => { save(data); applySettings(); };
@@ -444,13 +515,13 @@ function frame(now: number) {
     world.gifts.forEach((g, i) => { if (g.visible && Math.hypot(g.position.x - player.pos.x, g.position.z - player.pos.z) < 1.7) { g.visible = false; bursts?.burst(g.position, 0xff7eb6); giftsRound.add(i); data.giftsFound[def!.id] = [...giftsRound]; data.stats.gifts++; addCandy(CANDY.gift); music.sfx('pickup'); toast(`🎁 Gift ${giftsRound.size}/20 · +${CANDY.gift} 🍬`); if (giftsRound.size === 20) toast('All gifts found here! Look for the golden one 🌟', 3500); checkAchievements(); } });
     if (world.golden.visible && Math.hypot(world.golden.position.x - player.pos.x, world.golden.position.z - player.pos.z) < 2.2) { world.golden.visible = false; bursts?.burst(world.golden.position, 0xffd700, 60); data.goldenFound.push(def.id); data.stats.golden++; addCandy(CANDY.golden); music.sfx('win'); toast(`🌟 Golden gift found! +${CANDY.golden} 🍬`, 3000); checkAchievements(); }
     if (active) { active.update(dt); if (active.done) finishMinigame(); }
-    tutorialTick(); effectsTick(dt, now); objTimer -= dt; if (objTimer <= 0) { objTimer = 0.25; updateObjective(); }
+    tutorialTick(); effectsTick(dt, now); questTick(now, time); momentsTick(now, time); secretTick(now); eventsTick(dt, now); if (noseLight) noseLight.position.set(player.pos.x, player.pos.y + 0.2, player.pos.z); objTimer -= dt; if (objTimer <= 0) { objTimer = 0.25; updateObjective(); }
     if (player.pos.distanceTo(lastPos) > 0.05) { idleT = 0; lastPos.copy(player.pos); } else idleT += dt; nudgeCool -= dt;
     if (idleT > (active ? 28 : 20) && nudgeCool <= 0) { nudgeCool = 60; idleT = 0; toast(active ? `💡 ${active.hint}` : `💡 ${tut ? TUTORIAL[tut.step].text(mobile) : currentObjective().text}`, 4500); }
     }
     chargeEl.firstElementChild && ((chargeEl.firstElementChild as HTMLElement).style.width = downAt ? `${Math.min(100, (performance.now() - downAt) / 7)}%` : '0');
   }
-  if (wantShot) { wantShot = false; { const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); haptic(15); } (composer ?? { render: () => renderer.render(world!.scene, camera) }).render(); canvas.toBlob(b => { if (!b) return; const file = new File([b], `oneshotd-${def!.id}.png`, { type: 'image/png' }); const nv = navigator as unknown as { canShare?: (d: unknown) => boolean; share?: (d: unknown) => Promise<void> }; if (mobile && nv.canShare?.({ files: [file] })) { void nv.share!({ files: [file], title: 'OneShotD' }).catch(() => {}); data.stats.photos++; checkAchievements(); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `oneshotd-${def!.id}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); data.stats.photos++; toast('📸 Photo saved'); checkAchievements(); }); }
+  if (wantShot) { wantShot = false; photoQuestCheck(); { const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); haptic(15); } (composer ?? { render: () => renderer.render(world!.scene, camera) }).render(); canvas.toBlob(b => { if (!b) return; const file = new File([b], `oneshotd-${def!.id}.png`, { type: 'image/png' }); const nv = navigator as unknown as { canShare?: (d: unknown) => boolean; share?: (d: unknown) => Promise<void> }; if (mobile && nv.canShare?.({ files: [file] })) { void nv.share!({ files: [file], title: 'OneShotD' }).catch(() => {}); data.stats.photos++; checkAchievements(); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `oneshotd-${def!.id}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); data.stats.photos++; toast('📸 Photo saved'); checkAchievements(); }); }
   const finale = now < finaleUntil; const flash = data.settings.reducedMotion ? 0 : Math.sin(time * 8) * 0.3;
   world.lights.update(time, music.position(time), finale ? 1.5 + flash : 1); if (bloom) bloom.strength = finale ? QUALITY[quality].bloom * 1.5 : QUALITY[quality].bloom;
   const targets = active ? active.targetPositions() : tour || paused ? [] : objTargets;
@@ -482,4 +553,4 @@ function title() {
   $('play').onclick = () => { titleSnow(false); music.init(); music.ctx?.resume(); if (device.isIOS) unlockIOSAudio(); if (mobile && !device.isIOS) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' } as FullscreenOptions).catch(() => {}); if (mobile && innerHeight > innerWidth) banner('Landscape gives the best view. Rotate your phone and turn off rotation lock.', 'rot'); if (device.isIOS && !device.isStandalone) setTimeout(() => banner('For full screen: tap Share, then Add to Home Screen.', 'a2hs'), 4000); overlay.classList.add('hidden'); if (pre) startScene(pre); else showMenu(false); };
 }
 if (renderer) title();
-(window as any).__oneshotd = { scenes, startScene: (id: string, tourMode = false) => startScene(scenes.find(s => s.id === id)!, { tour: tourMode }), startMinigame, state: () => ({ def, world, active, player, paused }), cast, camera };
+(window as any).__oneshotd = { quests: () => quests, completeQuest, activateQuest, scenes, startScene: (id: string, tourMode = false) => startScene(scenes.find(s => s.id === id)!, { tour: tourMode }), startMinigame, state: () => ({ def, world, active, player, paused }), cast, camera };

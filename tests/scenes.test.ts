@@ -152,7 +152,7 @@ describe('player guidance', () => {
 });
 
 describe('minigame rules', () => {
-  const mk = (id: any) => { const w = buildWorld(S[0], 'low'); const player = { pos: new THREE.Vector3(0, 1.7, 0), dir: () => new THREE.Vector3(0, 0, -1), gravity: 14, jumpV: 5.5, speedScale: 1 } as any; const toasts: string[] = []; const g: any = createMinigame(id, { world: w, player, scene: w.scene, camera: new THREE.PerspectiveCamera(), beatPos: () => 0, toast: t => toasts.push(t), seed: 7, level: 1, timeScale: 1, burst: () => {}, sfx: () => {} }); return { g, player, toasts, w }; };
+  const mk = (id: any) => { const w = buildWorld(S[0], 'low'); const player = { pos: new THREE.Vector3(0, 1.7, 0), dir: () => new THREE.Vector3(0, 0, -1), gravity: 14, jumpV: 5.5, jumpBase: 5.5, speedScale: 1 } as any; const toasts: string[] = []; const g: any = createMinigame(id, { world: w, player, scene: w.scene, camera: new THREE.PerspectiveCamera(), beatPos: () => 0, toast: t => toasts.push(t), seed: 7, level: 1, timeScale: 1, burst: () => {}, sfx: () => {} }); return { g, player, toasts, w }; };
   it('applies a mutator from round 2 and restores the player afterwards', () => {
     const { g, player } = mk('sled-run'); g.start(); expect(g.mutator).toBe(''); g.nextRound(); expect(g.mutator).not.toBe(''); g.dispose(); expect([player.gravity, player.jumpV, player.speedScale]).toEqual([14, 5.5, 1]);
   });
@@ -167,5 +167,22 @@ describe('minigame rules', () => {
   });
   it('decoy rings cost time and ornament hunt hides the arrow at first', () => {
     const { g } = mk('ornament-hunt'); g.start(); expect(g.targetPositions().length).toBe(0); for (let i = 0; i < 130; i++) g.update(0.1); expect(g.targetPositions().length).toBeGreaterThan(0);
+  });
+});
+
+describe('flagships, secrets, quests and abilities', () => {
+  it('flagship displays have a scripted moment and every display hides a secret switch', async () => {
+    const { FLAGSHIPS } = await import('../src/flagship');
+    for (const id of Object.keys(FLAGSHIPS).filter(i => i !== 'kermit-tyree-farm')) { const s = S.find(x => x.id === id)!; expect(s, id).toBeTruthy(); const w = buildWorld(s, 'low'); expect(w.moments.length, id).toBeGreaterThan(0); expect(w.landmarks.some(l => l.kind === 'flagship'), id).toBe(true); }
+    for (const s of S.slice(0, 12)) { const w = buildWorld(s, 'low'); expect(w.secret.pos.length(), s.id).toBeGreaterThan(40); }
+  }, 120000);
+  it('makes the same three requests every time for a display', async () => {
+    const { makeQuests } = await import('../src/quests'); const { CHARACTERS } = await import('../src/characters'); const w = buildWorld(S[3], 'low'); const roster = CHARACTERS.map(c => ({ id: c.id, name: c.name }));
+    const a = makeQuests(S[3].id, S[3].seed, w.points, w.landmarks, roster, w.spawn, []), b = makeQuests(S[3].id, S[3].seed, w.points, w.landmarks, roster, w.spawn, [S[3].id + ':fetch']);
+    expect(a.map(q => q.kind)).toEqual(['find', 'fetch', 'photo']); expect(a.map(q => [q.giverId, q.x, q.z])).toEqual(b.map(q => [q.giverId, q.x, q.z])); expect(b[1].state).toBe('done'); expect(new Set(a.map(q => q.giverId)).size).toBe(3);
+  });
+  it('gives every show a distinct ability', async () => {
+    const { ABILITIES } = await import('../src/abilities'); const { SHOWS } = await import('../src/characters'); for (const k of Object.keys(SHOWS)) { expect(ABILITIES[k as keyof typeof ABILITIES], k).toBeTruthy(); }
+    expect(new Set(Object.values(ABILITIES).map(a => a.name)).size).toBe(Object.keys(ABILITIES).length);
   });
 });
