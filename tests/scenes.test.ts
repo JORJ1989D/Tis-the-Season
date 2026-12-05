@@ -186,3 +186,12 @@ describe('flagships, secrets, quests and abilities', () => {
     expect(new Set(Object.values(ABILITIES).map(a => a.name)).size).toBe(Object.keys(ABILITIES).length);
   });
 });
+
+describe('play modes and looks', () => {
+  it('unlocks everything by default and gates items in Game mode', async () => {
+    const { ownsChar, owns, isStarter } = await import('../src/shop'); const { CHARACTERS } = await import('../src/characters'); const d = defaults();
+    expect(d.settings.mode).toBe('unlocked'); expect(d.settings.look).toBe('cozy'); expect(CHARACTERS.every(c => ownsChar(d, c.id))).toBe(true);
+    d.settings.mode = 'game'; const locked = CHARACTERS.find(c => !isStarter(c.id))!; expect(ownsChar(d, locked.id)).toBe(false); expect(owns(d, 'fx-trail')).toBe(false); d.owned.push(locked.id, 'fx-trail'); expect(ownsChar(d, locked.id)).toBe(true); expect(owns(d, 'fx-trail')).toBe(true);
+  });
+  it('builds a display in every look', () => { for (const look of ['cozy', 'classic', 'storybook'] as const) { const w = buildWorld(S[2], 'low', look); expect(w.lights.count).toBeGreaterThan(200); } });
+});

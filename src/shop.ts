@@ -7,7 +7,9 @@ export const CHAR_PRICE = 10;
 /** The first three characters of every show, plus the default avatar, are free. */
 const STARTERS = (() => { const seen: Record<string, number> = {}; const out = new Set<string>(['kermit-tyree-santa']); for (const c of CHARACTERS) { seen[c.show] = (seen[c.show] ?? 0) + 1; if (seen[c.show] <= 3) out.add(c.id); } return out; })();
 export const isStarter = (id: string) => STARTERS.has(id);
-export const ownsChar = (d: SaveData, id: string) => isStarter(id) || d.owned.includes(id);
+/** In Unlocked mode everything is available; in Game mode items must be bought with candy canes. */
+export const owns = (d: SaveData, id: string) => d.settings.mode === 'unlocked' || d.owned.includes(id);
+export const ownsChar = (d: SaveData, id: string) => d.settings.mode === 'unlocked' || isStarter(id) || d.owned.includes(id);
 
 export interface ShopItem { id: string; name: string; desc: string; price: number; icon: string; kind: 'fx' | 'decor' }
 export const ITEMS: ShopItem[] = [
@@ -22,7 +24,7 @@ export const ITEMS: ShopItem[] = [
 export const DECOR_TYPES = ['tree', 'cane', 'star', 'snowman'] as const;
 export type DecorType = (typeof DECOR_TYPES)[number];
 export const DECOR_NAME: Record<DecorType, string> = { tree: 'Light tree', cane: 'Candy cane post', star: 'Star lantern', snowman: 'Glow snowman' };
-export const ownsDecor = (d: SaveData, t: DecorType) => d.owned.includes('decor-' + t);
+export const ownsDecor = (d: SaveData, t: DecorType) => owns(d, 'decor-' + t);
 export const MAX_PLACED = 40;
 
 export type BuyResult = 'ok' | 'poor' | 'owned';

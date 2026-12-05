@@ -4,29 +4,32 @@ import { mulberry32 } from './rng';
 import { QUALITY, type Quality } from './quality';
 import { buildSky } from './sky';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { glowTexture, snowTexture, asphaltTexture, woodTexture, needleTexture, facade } from './textures';
+import { glowTexture, snowTexture, asphaltTexture, woodTexture, needleTexture, facade, feltTexture } from './textures';
+import { wobbleScene, snowMounds, wrappedPoints, makeSmoke, type Look } from './cozy';
 import type { SceneDef } from './types';
 import { buildFlagship, buildSecret, type Moment, type Secret, type FlagCtx } from './flagship';
 
 export type LandmarkKind = 'intro' | 'tree' | 'spire' | 'arch' | 'sculpture' | 'pond' | 'plaza' | 'house' | 'stall' | 'hall' | 'edge' | 'santa' | 'garage' | 'barn' | 'inflatable' | 'hillside' | 'flagship';
 export interface Landmark { kind: LandmarkKind; label: string; pos: THREE.Vector3; dist: number; height: number; focusY: number }
 export interface Obstacle { x: number; z: number; hw: number; hd: number }
-export interface World { landmarks: Landmark[]; gifts: THREE.Mesh[]; golden: THREE.Mesh; dispose(): void; scene: THREE.Scene; lights: LightField; obstacles: Obstacle[]; size: number; spawn: THREE.Vector3; points: THREE.Vector3[]; houses: THREE.Vector3[]; santa: THREE.Vector3 | null; moments: Moment[]; secret: Secret; snow: THREE.Points; sun: THREE.DirectionalLight; update(t: number): void }
+export interface World { landmarks: Landmark[]; gifts: THREE.Mesh[]; golden: THREE.Mesh; dispose(): void; scene: THREE.Scene; lights: LightField; obstacles: Obstacle[]; size: number; spawn: THREE.Vector3; points: THREE.Vector3[]; houses: THREE.Vector3[]; santa: THREE.Vector3 | null; moments: Moment[]; secret: Secret; snow: THREE.Points; sun: THREE.DirectionalLight; update(t: number): void; focus: THREE.Vector3 }
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-export function buildWorld(def: SceneDef, quality: Quality): World {
+export function buildWorld(def: SceneDef, quality: Quality, look: Look = 'cozy'): World {
+  const cozy = look !== 'classic';
   const cfg = QUALITY[quality];
   const rand = mulberry32(def.seed); const R = (a: number, b: number) => a + rand() * (b - a);
   const size = 150; // half-extent; 300x300 explorable
   const skyHue = def.palette === 'warm' ? 0.07 : def.palette === 'cool' ? 0.6 : 0.72; const skyTint = new THREE.Color().setHSL(skyHue + (rand() - 0.5) * 0.05, 0.6, 0.035);
   const scene = new THREE.Scene(); scene.background = skyTint; scene.fog = new THREE.FogExp2(skyTint.clone().multiplyScalar(1.6).getHex(), cfg.fog);
-  scene.add(new THREE.HemisphereLight(0x8aa4e0, 0x39466a, 1.5));
-  const sun = new THREE.DirectionalLight(0xb9c8ff, 1.1); sun.position.set(-60, 120, 40); scene.add(sun);
+  scene.add(cozy ? new THREE.HemisphereLight(0x9aa6dc, 0x6b5042, 1.55) : new THREE.HemisphereLight(0x8aa4e0, 0x39466a, 1.5));
+  const sun = new THREE.DirectionalLight(cozy ? 0xe6d3cf : 0xb9c8ff, 1.1); sun.position.set(-60, 120, 40); scene.add(sun);
   if (cfg.shadowMap > 0) { sun.castShadow = true; const ms = cfg.shadowMap; sun.shadow.mapSize.set(ms, ms); const sc = sun.shadow.camera; sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.near = 1; sc.far = 320; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun.target); }
   let santaPos: THREE.Vector3 | null = null; const lights = new LightField(def.palette, rand, cfg.lightDensity); const obstacles: Obstacle[] = []; const points: THREE.Vector3[] = []; const houses: THREE.Vector3[] = []; const marks: Landmark[] = []; const counts: Record<string, number> = {};
   const mark = (kind: LandmarkKind, label: string, x: number, z: number, dist: number, height: number, focusY = 4, every = 1) => { counts[kind] = (counts[kind] ?? 0) + 1; if ((counts[kind] - 1) % every === 0) marks.push({ kind, label, pos: V(x, 0, z), dist, height, focusY }); };
 
+  const chimneys: THREE.Vector3[] = [], steam: THREE.Vector3[] = []; const windowGlow = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffb25a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 });
   // snowy ground: flat inside the playable square, rising into hills beyond it
   const sm = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   const hillH = (x: number, z: number) => { const m = Math.max(Math.abs(x), Math.abs(z)); const k = sm(size, size + 140, m); const farmRise = def.archetype === 'farm' ? Math.max(sm(80, 150, -x) * 30, sm(88, 150, x) * 26, sm(100, 150, -z) * 30) * (0.85 + 0.15 * Math.sin(x * 0.05 + z * 0.04)) : 0; if (k <= 0) return farmRise; const n = 0.55 + 0.25 * Math.sin(x * 0.012 + def.seed * 0.01) * Math.cos(z * 0.014 - def.seed * 0.02) + 0.12 * Math.sin(x * 0.037 + z * 0.029) + 0.08 * Math.sin(x * 0.09 - z * 0.07 + def.seed); return Math.max(farmRise, k * 34 * Math.max(0.05, n)); };
@@ -34,10 +37,11 @@ export function buildWorld(def: SceneDef, quality: Quality): World {
   { const gp = gGeo.attributes.position as THREE.BufferAttribute; for (let i = 0; i < gp.count; i++) gp.setY(i, hillH(gp.getX(i), gp.getZ(i))); gGeo.computeVertexNormals(); }
   const groundMesh = new THREE.Mesh(gGeo, (() => { const t = snowTexture().clone(); t.repeat.set(86, 86); t.needsUpdate = true; return new THREE.MeshStandardMaterial({ map: t, color: 0xffffff, emissive: 0x4a5c88, emissiveIntensity: 0.3, roughness: 0.8, metalness: 0 }); })()); groundMesh.receiveShadow = true; scene.add(groundMesh);
 
-  const wood = new THREE.MeshStandardMaterial({ map: woodTexture(), color: 0xffffff, roughness: 0.9 }); const leaf = new THREE.MeshStandardMaterial({ map: needleTexture(), color: 0xffffff, emissive: 0x06180e, roughness: 0.9, flatShading: true });
-  const wallCols = [0xb89f84, 0xa6735a, 0x8c8f99, 0xc9b28a, 0x7e6a5e].map((c, i) => { const f = facade(def.seed % 97 + i, c); return new THREE.MeshStandardMaterial({ map: f.map, emissiveMap: f.emissive, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.85 }); });
-  const roofMat = new THREE.MeshStandardMaterial({ map: asphaltTexture(), color: 0x9aa4c0, roughness: 0.8 });
-  const candyRed = new THREE.MeshStandardMaterial({ color: 0xc8102e, roughness: 0.5 }); const glow = new THREE.MeshBasicMaterial({ color: 0xffd98a }); const snowMat = new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.95 });
+  const felt = (rep: number) => { const t = feltTexture().clone(); t.repeat.set(rep, rep); t.needsUpdate = true; return t; };
+  const wood = new THREE.MeshStandardMaterial({ map: woodTexture(), color: 0xffffff, roughness: 0.9 }); const leaf = new THREE.MeshStandardMaterial({ map: needleTexture(), color: 0xffffff, emissive: 0x06180e, roughness: 0.9, flatShading: !cozy, ...(cozy ? { bumpMap: felt(4), bumpScale: 2 } : {}) });
+  const wallCols = [0xb89f84, 0xa6735a, 0x8c8f99, 0xc9b28a, 0x7e6a5e].map((c, i) => { const f = facade(def.seed % 97 + i, c); return new THREE.MeshStandardMaterial({ map: f.map, emissiveMap: f.emissive, emissive: 0xffffff, emissiveIntensity: cozy ? 1.25 : 0.9, roughness: 0.85, ...(cozy ? { bumpMap: felt(6), bumpScale: 1.4 } : {}) }); });
+  const roofMat = new THREE.MeshStandardMaterial({ map: asphaltTexture(), color: cozy ? 0xa89aa8 : 0x9aa4c0, roughness: 0.8, ...(cozy ? { bumpMap: felt(5), bumpScale: 1.6 } : {}) });
+  const candyRed = new THREE.MeshStandardMaterial({ color: 0xc8102e, roughness: 0.5 }); const glow = new THREE.MeshBasicMaterial({ color: 0xffd98a }); const snowMat = new THREE.MeshStandardMaterial({ color: cozy ? 0xfaf6f4 : 0xf4f8ff, roughness: 0.95, ...(cozy ? { bumpMap: felt(3), bumpScale: 2.2, emissive: 0x1c1816, emissiveIntensity: 0.4 } : {}) });
   const snowman = (x: number, z: number) => { const g = new THREE.Group(); [[0.9, 0.9], [0.65, 2.0], [0.45, 2.85]].forEach(([r, y]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), snowMat); m.position.y = y; g.add(m); }); const nose = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.5, 6), new THREE.MeshStandardMaterial({ color: 0xff7a1a })); nose.rotation.x = Math.PI / 2; nose.position.set(0, 2.85, 0.5); g.add(nose); g.position.set(x, 0, z); scene.add(g); obstacles.push({ x, z, hw: 0.8, hd: 0.8 }); };
   const gift = (x: number, z: number) => { const c = [0xd62839, 0x1b998b, 0xf6ae2d, 0x5c7aea][Math.floor(rand() * 4)]; const m = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.9), new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 })); m.position.set(x, 0.35, z); const rib = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.12, 0.2), new THREE.MeshStandardMaterial({ color: 0xffffff })); rib.position.y = 0.2; m.add(rib); scene.add(m); };
   const bush = (x: number, z: number) => { const m = new THREE.Mesh(new THREE.SphereGeometry(1.2, 8, 6), leaf); m.position.set(x, 0.9, z); m.scale.y = 0.8; scene.add(m); obstacles.push({ x, z, hw: 1, hd: 1 }); const ring: THREE.Vector3[] = []; for (let i = 0; i <= 12; i++) { const a = i / 12 * 6.28; ring.push(V(x + Math.cos(a) * 1.25, 0.6 + (i % 4) * 0.35, z + Math.sin(a) * 1.25)); } lights.string(ring, 0.25, 'twinkle'); const ring2: THREE.Vector3[] = []; for (let i = 0; i <= 12; i++) { const a = i / 12 * 6.28 + 0.5; ring2.push(V(x + Math.cos(a) * 1.0, 1.1 + (i % 3) * 0.3, z + Math.sin(a) * 1.0)); } lights.string(ring2, 0.22, 'sparkle'); };
@@ -61,6 +65,11 @@ export function buildWorld(def: SceneDef, quality: Quality): World {
     for (let i = 0; i < 3; i++) { const wd = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.15, h * 0.25), glow); wd.position.set(-w / 3 + i * w / 3, h * 0.55, d / 2 + 0.02); g.add(wd); }
     scene.add(g); obstacles.push({ x, z, hw: Math.max(w, d) / 2, hd: Math.max(w, d) / 2 });
     const c = Math.cos(rot), s = Math.sin(rot); const P = (lx: number, ly: number, lz: number) => V(x + lx * c + lz * s, ly, z - lx * s + lz * c);
+    if (cozy) {
+      const chim = new THREE.Mesh(new THREE.BoxGeometry(0.7, h * 0.35, 0.7), new THREE.MeshStandardMaterial({ color: 0x7a4a3a, roughness: 0.9, bumpMap: felt(2), bumpScale: 1.5 })); chim.position.set(w * 0.22, h * 1.15, -d * 0.15); g.add(chim); const cc = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.16, 0.85), snowMat); cc.position.set(w * 0.22, h * 1.15 + h * 0.18, -d * 0.15); g.add(cc); chimneys.push(P(w * 0.22, h * 1.4, -d * 0.15));
+      const wreath = new THREE.Group(); wreath.add(new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.13, 8, 18), leaf)); const bow = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.18, 0.08), candyRed); bow.position.set(0, -0.42, 0.1); wreath.add(bow); wreath.position.set(0, Math.min(h * 0.38, 2.2), d / 2 + 0.06); g.add(wreath);
+      if (cfg.detail > 0.1) for (let i = 0; i < 3; i++) { const sp = new THREE.Sprite(windowGlow); sp.position.set(-w / 3 + i * w / 3, h * 0.55, d / 2 + 0.3); sp.scale.setScalar(Math.max(2.4, w * 0.4)); g.add(sp); }
+    }
     lights.string([P(-w / 2, h, d / 2), P(w / 2, h, d / 2), P(w / 2, h, -d / 2), P(-w / 2, h, -d / 2), P(-w / 2, h, d / 2)], 0.6, 'chase');
     lights.string([P(-w / 2, 0.3, d / 2 + 0.2), P(w / 2, 0.3, d / 2 + 0.2)], 0.5, 'twinkle');
     lights.string([P(-w / 2, h, d / 2), P(0, h * 1.5, d / 2), P(w / 2, h, d / 2)], 0.5, 'beat');
@@ -78,7 +87,7 @@ export function buildWorld(def: SceneDef, quality: Quality): World {
     const b = new THREE.Mesh(new THREE.BoxGeometry(3, 1.2, 2), wood); b.position.y = 0.6; g.add(b);
     const r = new THREE.Mesh(new THREE.ConeGeometry(2.4, 1.2, 4), new THREE.MeshStandardMaterial({ color: 0x8b1f2a })); r.rotation.y = Math.PI / 4; r.position.y = 2.6; g.add(r);
     for (const sx of [-1.4, 1.4]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2), wood); p.position.set(sx, 1.1, 0.9); g.add(p); }
-    scene.add(g); obstacles.push({ x, z, hw: 1.6, hd: 1.2 }); mark('stall', 'Market stalls', x, z, 16, 5, 1.5, 9);
+    if (cozy) steam.push(V(x, 1.5, z)); scene.add(g); obstacles.push({ x, z, hw: 1.6, hd: 1.2 }); mark('stall', 'Market stalls', x, z, 16, 5, 1.5, 9);
     lights.string([V(x - 1.8, 2.2, z), V(x + 1.8, 2.2, z)], 0.35, 'twinkle', 0.3);
     { const cs = Math.cos(rot), sn = Math.sin(rot); const Q = (lx: number, ly: number, lz: number) => V(x + lx * cs + lz * sn, ly, z - lx * sn + lz * cs); lights.string([Q(-1.5, 1.25, 1.05), Q(1.5, 1.25, 1.05), Q(1.5, 1.25, -1.05), Q(-1.5, 1.25, -1.05), Q(-1.5, 1.25, 1.05)], 0.3, 'chase'); lights.string([Q(-2.1, 2.05, 1.5), Q(2.1, 2.05, 1.5)], 0.3, 'wave'); }
     const wr = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.12, 6, 14), leaf); wr.position.set(0, 1.6, 1.05); g.add(wr);
@@ -305,6 +314,13 @@ export function buildWorld(def: SceneDef, quality: Quality): World {
   inst(tuft, new THREE.MeshStandardMaterial({ color: 0xb8a36e, roughness: 1 }), Math.floor(1600 * D), (_i, o) => {
     const x = R(-size + 6, size - 6), z = R(-size + 6, size - 6); if (Math.abs(x) < roadX || !free(x, z, 0.8)) return false; o.position.set(x, 0.0, z); o.scale.setScalar(R(0.5, 1.1)); o.rotation.y = rand() * 6; return true;
   }, () => new THREE.Color().setHSL(0.11 + rand() * 0.05, 0.35, 0.35 + rand() * 0.25));
+  // cozy finishing: handmade wobble, snow drifts, chimney smoke, cocoa steam, ground sparkle and a near layer of big flakes
+  const focus = V(0, 0, 0); let smokeA: { update(t: number, w?: number): void } | null = null, steamA: { update(t: number, w?: number): void } | null = null; let sparkle: ReturnType<typeof wrappedPoints> | null = null, flakesNear: ReturnType<typeof wrappedPoints> | null = null;
+  if (cozy) {
+    wobbleScene(scene, def.seed); snowMounds(scene, obstacles, def.seed, snowMat, 220 * Math.max(0.3, cfg.detail));
+    if (quality !== 'potato') { smokeA = makeSmoke(scene, chimneys.slice(0, 50), 6, new THREE.Color(0.95, 0.82, 0.68), 6, 2.2); steamA = makeSmoke(scene, steam.slice(0, 30), 5, new THREE.Color(0.9, 0.9, 0.95), 2.6, 1.2); }
+    if (cfg.sparkle > 0) { sparkle = wrappedPoints(cfg.sparkle, 90, 'sparkle', 9); scene.add(sparkle.pts); } if (cfg.flakes > 0) { flakesNear = wrappedPoints(cfg.flakes, 60, 'flake', 7); scene.add(flakesNear.pts); }
+  }
   const moments: Moment[] = []; const animators: ((t: number) => void)[] = [];
   const fctx: FlagCtx = { scene, lights, obstacles, points, rand: mulberry32(def.seed + 777), size, mark, free, moments, animate: animators, arch, spawnZ };
   if (def.id !== 'kermit-tyree-farm') buildFlagship(def.id, fctx); const secret = buildSecret(fctx);
@@ -322,8 +338,8 @@ export function buildWorld(def: SceneDef, quality: Quality): World {
   while (picked.length) { let bi = 0, bd = 1e9; picked.forEach((m, i) => { const d = m.pos.distanceTo(cur); if (d < bd) { bd = d; bi = i; } }); const m = picked.splice(bi, 1)[0]; route.push(m); cur = m.pos; }
   const landmarks: Landmark[] = [{ kind: 'intro', label: 'Welcome', pos: V(0, 0, 0), dist: 85, height: 40, focusY: 6 }, ...route];
   let fr = 0; const update = (t: number) => {
-    fr++; for (const f of animators) f(t); for (const b of beamDefs) { b.m.rotation.y = t * b.speed + b.phase; b.m.rotation.x = b.tilt + Math.sin(t * 0.4 + b.phase) * 0.18; } skyApi.update(t); if (auroraMat) auroraMat.uniforms.t.value = t; sleigh.position.set(-300 + ((t * 9) % 600), 120 + Math.sin(t * 0.4) * 10, -150 - Math.cos(t * 0.2) * 40); gifts.forEach((g, i) => { g.rotation.y = t + i; g.position.y = 0.9 + Math.sin(t * 2 + i) * 0.15; }); golden.rotation.y = t * 2;
+    fr++; for (const f of animators) f(t); smokeA?.update(t); steamA?.update(t, 0.2); if (sparkle) { sparkle.uniforms.uTime.value = t; sparkle.uniforms.uCenter.value.set(focus.x, focus.z); } if (flakesNear) { flakesNear.uniforms.uTime.value = t; flakesNear.uniforms.uCenter.value.set(focus.x, focus.z); } for (const b of beamDefs) { b.m.rotation.y = t * b.speed + b.phase; b.m.rotation.x = b.tilt + Math.sin(t * 0.4 + b.phase) * 0.18; } skyApi.update(t); if (auroraMat) auroraMat.uniforms.t.value = t; sleigh.position.set(-300 + ((t * 9) % 600), 120 + Math.sin(t * 0.4) * 10, -150 - Math.cos(t * 0.2) * 40); gifts.forEach((g, i) => { g.rotation.y = t + i; g.position.y = 0.9 + Math.sin(t * 2 + i) * 0.15; }); golden.rotation.y = t * 2;
     if ((quality === 'potato' || quality === 'low') && fr % 2) return; const p = sg.attributes.position as THREE.BufferAttribute; for (let i = 0; i < sn; i++) { let y = p.getY(i) - 0.04 - (i % 5) * 0.006; if (y < 0) y = 40; p.setY(i, y); p.setX(i, p.getX(i) + Math.sin(t + i) * 0.003 + 0.004); } p.needsUpdate = true; };
   const dispose = () => { scene.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (Array.isArray(mat)) mat.forEach(x => x.dispose()); else mat?.dispose?.(); }); };
-  return { landmarks, gifts, golden, dispose, scene, lights, obstacles, size, spawn: V(0, 1.7, spawnZ), santa: santaPos, moments, secret, points, houses, snow, sun, update };
+  return { landmarks, gifts, golden, dispose, scene, lights, obstacles, size, spawn: V(0, 1.7, spawnZ), santa: santaPos, moments, secret, focus, points, houses, snow, sun, update };
 }

@@ -15,12 +15,16 @@ import { QUALITY, QUALITIES, stepDown } from './quality';
 import { load, save, reset, defaults, totalStars, exportSave, importSave, type SaveData, type Quality } from './save';
 import { Bursts } from './fx';
 import { glowTexture } from './textures';
-import { Tour } from './tour';
+import { Tour, BLURB } from './tour';
+import { DroneAuto, DroneFly } from './drone';
 import { Cast, VIEW_LABEL } from './cast';
 import { CHARACTERS, SHOWS, buildCharacter, type Show } from './characters';
 import { mulberry32 } from './rng';
-import { ITEMS, CHAR_PRICE, DECOR_TYPES, DECOR_NAME, MAX_PLACED, ownsChar, ownsDecor, buy, makeDecor, type DecorType } from './shop';
+import { LOOKS, LOOK_DESC, GRADE, GradeShader, type Look } from './cozy';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { ITEMS, CHAR_PRICE, DECOR_TYPES, DECOR_NAME, MAX_PLACED, owns, ownsChar, ownsDecor, buy, makeDecor, type DecorType } from './shop';
 import { ABILITIES } from './abilities';
+import { thumbOf, requestThumbs } from './thumbs';
 import { makeQuests, type Quest } from './quests';
 import { isFlagship, momentTriggered, type Moment } from './flagship';
 import { HOWTO, howToText, TUTORIAL, pickObjective, CANDY, assistScale, type Objective } from './guide';
@@ -47,12 +51,17 @@ catch { renderer = null as unknown as THREE.WebGLRenderer; overlay.classList.rem
 if (renderer) { canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); paused = true; overlay.classList.remove('hidden'); overlayBox.innerHTML = '<h2>Graphics paused</h2><p>Your device paused the graphics. They will come back in a moment.</p>'; }); canvas.addEventListener('webglcontextrestored', () => { overlay.classList.add('hidden'); if (def) startScene(def); else showMenu(false); }); }
 const camera = new THREE.PerspectiveCamera(data.settings.fov, 1, 0.1, 900);
 const player = new Player(camera, canvas); const music = new Music(); music.volume = data.settings.volume;
+let gradePass: ShaderPass | null = null; let droneAuto: DroneAuto | null = null; const droneFly = new DroneFly(); let droneStarted = false;
 let world: World | null = null, def: SceneDef | null = null, composer: EffectComposer | null = null, bloom: UnrealBloomPass | null = null;
 let chShow: Show = 'rudolph'; const cast = new Cast(); let castRand = mulberry32(7); let bursts: Bursts | null = null; let tour: Tour | null = null; const tourUi = $('tourui'); let active: Minigame | null = null, finaleUntil = 0, paused = true, quality: Quality = data.settings.quality, giftsRound: Set<number> = new Set(), wantShot = false;
 
 function applySettings() {
   const s = data.settings; mobile = s.mobile === 'on' || (s.mobile === 'auto' && device.isMobile); document.body.classList.toggle('mobile', mobile); document.body.classList.toggle('touch', mobile); LightField.perFrame = mobile ? 12000 : 30000; player.sensitivity = s.sensitivity; player.invertY = s.invertY; player.reducedMotion = s.reducedMotion; camera.fov = s.fov; camera.updateProjectionMatrix();
   music.setVolume(s.volume); document.body.classList.toggle('big', s.bigText); document.body.classList.toggle('bold', s.boldText); document.body.classList.toggle('notrans', s.reduceTransparency); document.body.classList.toggle('nomap', !s.showMinimap); document.body.classList.toggle('nocompass', !s.showCompass); document.body.classList.toggle('nocross', !s.crosshair); document.body.classList.toggle('calm', s.reducedMotion); document.documentElement.style.setProperty('--hud', String(s.hudScale)); fpsEl.style.display = s.showFps ? 'block' : 'none'; quality = s.quality; resize();
+}
+function applyLook() {
+  const g = GRADE[data.settings.look]; document.body.classList.toggle('look-cozy', data.settings.look !== 'classic');
+  if (gradePass) { const u = gradePass.uniforms; u.warm.value = g.warm; u.vig.value = g.vig; u.grain.value = data.settings.reducedMotion ? 0 : g.grain; u.poster.value = g.poster; }
 }
 function resize() {
   if (!renderer) return; const cfgQ = QUALITY[quality]; const base = Math.min(devicePixelRatio, cfgQ.pixelRatio); const pr = quality === 'ultra' ? Math.max(1.25, base) : quality === 'supercomputer' ? Math.min(3, Math.max(2, devicePixelRatio) * 1.25) : base;
@@ -223,19 +232,27 @@ function startScene(s: SceneDef, opts: { tour?: boolean } = {}) {
   overlay.classList.remove('hidden'); overlayBox.innerHTML = `<div class="spin" role="progressbar" aria-label="Loading">${'<i></i>'.repeat(12)}</div><h2>${esc(s.name)}</h2><p>${esc(s.place)}</p><div class="lbar"><i></i></div><p class="tip">${TIPS[Math.floor(Math.random() * TIPS.length)]}</p>`; menu.classList.add('hidden');
   setTimeout(() => {
     try {
-      disposeWorld(); def = s; renderer.shadowMap.enabled = QUALITY[quality].shadowMap > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap; world = buildWorld(s, quality); bursts = new Bursts(world.scene); music.setTrack(s.carol, s.bpm); santaDone = false; toured = false; tut = null; objHtml = ''; idleT = 0; nudgeCool = 30; practice = false;
+      disposeWorld(); def = s; renderer.shadowMap.enabled = QUALITY[quality].shadowMap > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap; world = buildWorld(s, quality, data.settings.look); bursts = new Bursts(world.scene); music.setTrack(s.carol, s.bpm); santaDone = false; toured = false; tut = null; objHtml = ''; idleT = 0; nudgeCool = 30; practice = false;
       player.pos.copy(world.spawn); player.yaw = world.spawn.z > 0 ? 0 : Math.PI; player.pitch = -0.05;
-      if (QUALITY[quality].bloom > 0) { composer = new EffectComposer(renderer); composer.addPass(new RenderPass(world.scene, camera)); bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), QUALITY[quality].bloom, 0.6, 0.85); composer.addPass(bloom); composer.addPass(new OutputPass()); }
+      if (QUALITY[quality].bloom > 0) { composer = new EffectComposer(renderer); composer.addPass(new RenderPass(world.scene, camera)); bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), QUALITY[quality].bloom, 0.6, 0.85); composer.addPass(bloom); composer.addPass(new OutputPass()); gradePass = new ShaderPass(new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.clone(GradeShader.uniforms), vertexShader: GradeShader.vertexShader, fragmentShader: GradeShader.fragmentShader })); composer.addPass(gradePass); } else gradePass = null; applyLook();
       giftsRound = new Set(data.giftsFound[s.id] ?? []); world.gifts.forEach((g, i) => { g.visible = !giftsRound.has(i); }); world.golden.visible = !data.goldenFound.includes(s.id);
       cast.npcs = []; { const dq: Record<Quality, number> = { potato: 0.15, low: 0.3, medium: 0.55, high: 0.8, ultra: 1, supercomputer: 1 }; cast.detail = Math.min(dq[quality], mobile ? 0.55 : 1); cast.avatarDetail = Math.max(cast.detail, mobile ? 0.55 : quality === 'potato' || quality === 'low' ? 0.55 : 1); } cast.view = data.settings.defaultView; cast.attach(world.scene, data.settings.avatar); document.body.classList.toggle('view-other', cast.view !== 'first'); castRand = mulberry32(s.seed + 5); cast.populate(world.scene, world.obstacles, world.size, Math.min(QUALITY[quality].npcs, mobile ? 6 : 99), castRand);
       resize(); overlay.classList.add('hidden'); hud.classList.remove('hidden'); paused = false; player.lock(); void wakeLock();
-      buildPlaced(); noseLight = null; secretUsed = false; bonus = null; evT = 75; wishUntil = 0; momentCool.clear(); questCool = performance.now() + 4000; setupQuests(); applyAbility(); data.last = s.id; data.stats.visits[s.id] = (data.stats.visits[s.id] ?? 0) + 1; save(data); history.replaceState(null, '', '#' + s.id); document.title = `${s.name} – OneShotD`;
+      droneAuto = new DroneAuto(world.landmarks.filter(l => l.kind !== 'edge')); droneAuto.onStop = lm => { if (cast.view === 'drone') toast(`🚁 ${lm.kind === 'intro' ? def!.name : lm.label}: ${BLURB[lm.kind] || def!.note}`, 5500); }; droneStarted = false; player.frozen = false; setDroneUi(); buildPlaced(); noseLight = null; secretUsed = false; bonus = null; evT = 75; wishUntil = 0; momentCool.clear(); questCool = performance.now() + 4000; setupQuests(); applyAbility(); data.last = s.id; data.stats.visits[s.id] = (data.stats.visits[s.id] ?? 0) + 1; save(data); history.replaceState(null, '', '#' + s.id); document.title = `${s.name} – OneShotD`;
       if (opts.tour) beginTour(); else { toast(`${s.name} — ${s.place}`); if (!data.tutorialDone) startTutorial(); }
       checkAchievements();
     } catch (e) { fatal(String((e as Error).message)); }
   }, 30);
 }
-function cycleView() { viewChanges++; const v = cast.cycle(); document.body.classList.toggle('view-other', v !== 'first'); toast(`📷 ${VIEW_LABEL[v]}${v === 'first' ? '' : ' · ' + (CHARACTERS.find(c => c.id === cast.avatarId)?.name ?? '')}`, 2200); }
+function setDroneUi() {
+  const v = cast.view; document.body.classList.toggle('drone-auto', v === 'drone'); document.body.classList.toggle('view-other', v !== 'first'); player.frozen = v === 'drone' || v === 'fly'; const h = document.getElementById('droneHint');
+  if (h) { h.style.display = v === 'drone' || v === 'fly' ? 'block' : 'none'; h.textContent = v === 'drone' ? (mobile ? 'Drone flyover · tap ✋ to take control' : 'Drone flyover · click or press E to take control') : (mobile ? 'Free drone · stick moves, drag looks, Jump goes up · 👁 exits' : 'Free drone · WASD move · Space up · C down · Shift boost · V exits'); }
+}
+function takeOverDrone() { if (cast.view !== 'drone') return; cast.view = 'fly'; droneFly.begin(camera, player); setDroneUi(); if (!mobile) player.lock(); toast('🎮 You have the controls', 2200); haptic(12); }
+function cycleView() {
+  viewChanges++; const v = cast.cycle(); if (v === 'drone') { droneStarted = false; } setDroneUi();
+  toast(v === 'drone' ? '🚁 Drone flyover: sit back and enjoy the display. Click, press E or tap ✋ to take control.' : `📷 ${VIEW_LABEL[v]}${v === 'first' ? '' : ' · ' + (CHARACTERS.find(c => c.id === cast.avatarId)?.name ?? '')}`, v === 'drone' ? 4200 : 2200);
+}
 function startMinigame(i: number, opts: { skipHow?: boolean; practice?: boolean } = {}) {
   if (!world || !def || !def.minigames[i]) return; const id = def.minigames[i];
   if (!opts.skipHow && !data.seenHow.includes(id)) { showHowTo(i); return; }
@@ -264,7 +281,7 @@ function beginTour() {
   tour.onStop = (s, i, n) => { $('tourProg').textContent = `Stop ${i + 1} of ${n}`; $('tourTitle').textContent = s.title; $('tourText').textContent = s.text; const cap = tourUi.querySelector('.cap') as HTMLElement; cap.style.animation = 'none'; void cap.offsetWidth; cap.style.animation = ''; };
   tour.go(0);
 }
-function endTour(finished: boolean) { if (!tour) return; toured = true; tour = null; tourUi.classList.add('hidden'); hud.classList.remove('hidden'); if (finished) toast('Tour complete! Explore freely, or press 1-' + (def?.minigames.length ?? 4) + ' for minigames.', 3500); }
+function endTour(finished: boolean) { if (!tour) return; toured = true; droneStarted = false; tour = null; tourUi.classList.add('hidden'); hud.classList.remove('hidden'); if (finished) toast('Tour complete! Explore freely, or press 1-' + (def?.minigames.length ?? 4) + ' for minigames.', 3500); }
 $('helpBtn').onclick = () => help(); $('obj').addEventListener('pointerdown', () => { if (tut) skipTutorial(); });
 $('tourExit').onclick = () => endTour(false); $('tourNext').onclick = () => tour?.next(); $('tourPrev').onclick = () => tour?.prev(); $('tTour').addEventListener('pointerdown', () => (tour ? endTour(false) : beginTour()));
 function takePhoto() { wantShot = true; }
@@ -273,7 +290,7 @@ function takePhoto() { wantShot = true; }
 let downAt = 0;
 function chargeStart() { downAt = performance.now(); chargeEl.style.display = 'block'; }
 function chargeRelease() { if (!downAt) return; const power = Math.min(1.6, (performance.now() - downAt) / 700 + 0.4); downAt = 0; chargeEl.style.display = 'none'; if (active?.id === 'snowball-targets') data.stats.throws++; active?.click?.(power); }
-addEventListener('mousedown', e => { if (mobile || paused || !world || e.target !== canvas) return; if (!player.locked) { player.lock(); return; } chargeStart(); });
+addEventListener('mousedown', e => { if (mobile || paused || !world || e.target !== canvas) return; if (cast.view === 'drone') { takeOverDrone(); return; } if (!player.locked) { player.lock(); return; } chargeStart(); });
 addEventListener('mouseup', () => { if (mobile || paused || !world) return; chargeRelease(); });
 addEventListener('keydown', e => {
   if (e.key === '/' && !menu.classList.contains('hidden') && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') { e.preventDefault(); (document.getElementById(currentTab === 'people' ? 'cq' : 'q') as HTMLInputElement | null)?.focus(); return; }
@@ -286,6 +303,7 @@ addEventListener('keydown', e => {
   if (!world || paused) return;
   if (tour) { if (e.code === 'KeyT' || e.code === 'KeyQ') endTour(false); else if (e.code === 'ArrowRight' || e.code === 'KeyN') tour.next(); else if (e.code === 'ArrowLeft' || e.code === 'KeyB') tour.prev(); return; }
   if (e.code === 'KeyV') { cycleView(); return; }
+  if (e.code === 'KeyE' && cast.view === 'drone') { takeOverDrone(); return; }
   if (e.code === 'KeyB') { placeDecor(); return; }
   if (e.code === 'KeyN') { cycleDecor(); return; }
   if (e.code === 'KeyZ') { undoDecor(); return; }
@@ -300,7 +318,7 @@ addEventListener('keydown', e => {
 function help() {
   if (!def || helpOpen) return; helpOpen = true; paused = true; document.exitPointerLock?.(); overlay.classList.remove('hidden');
   const obj = world ? currentObjective().text : ''; const games = def.minigames.map(id => `<p><b>${esc(MINIGAME_INFO[id].title)}</b><br/>${esc(HOWTO[id].goal)}<br/>${esc(mobile ? HOWTO[id].touch : HOWTO[id].pc)}</p>`).join('');
-  const ctl = mobile ? 'Left stick: move (push to the edge to run)<br/>Drag the right side of the screen: look around<br/>Act: throw (hold to charge), photograph, or hit the beat<br/>Jump and Run buttons · 👁 first person, third person or drone view · 🎮 pick a minigame · 🎥 automated tour · 📷 photo · ↻ retry · ☰ menu<br/>Tip: add this page to your Home Screen for full screen' : 'WASD / arrows move · Shift run · Space jump · Mouse look<br/>V camera view (first person, third person, drone) · 1–5 start minigame · 0 free roam · R restart minigame<br/>T automated landmark tour (←/→ skip, T exits) · Hold click to charge a snowball<br/>F photo (saved as PNG) · M mute · F3 fps · P or Esc menu · H this help<br/>Gamepad: sticks move/look · A jump · B run · RT act';
+  const ctl = mobile ? 'Left stick: move (push to the edge to run)<br/>Drag the right side of the screen: look around<br/>Act: throw (hold to charge), photograph, or hit the beat<br/>Jump and Run buttons · 👁 first person, third person or drone flyover (tap ✋ to take control) · 🎮 pick a minigame · 🎥 automated tour · 📷 photo · ↻ retry · ☰ menu<br/>Tip: add this page to your Home Screen for full screen' : 'WASD / arrows move · Shift run · Space jump · Mouse look<br/>V camera view (first person, third person, drone flyover; click or E takes over the drone) · 1–5 start minigame · 0 free roam · R restart minigame<br/>T automated landmark tour (←/→ skip, T exits) · Hold click to charge a snowball<br/>F photo (saved as PNG) · M mute · F3 fps · P or Esc menu · H this help<br/>Gamepad: sticks move/look · A jump · B run · RT act';
   const ab = ability(); overlayBox.innerHTML = `<h2>How to play</h2><div class="sheet"><p><b>Your goal right now</b><br/>${esc(obj)}</p><p><b>Your ability: ${esc(ab.name)}</b><br/>${esc(ab.desc)}</p><p>Walk around the display, collect gifts 🎁 for candy canes 🍬, and play minigames for stars ★. The blue arrow and minimap point at your current target.</p><p><b>Controls</b><br/>${ctl}</p><p><b>Minigames</b></p>${games}</div><button class="sec" id="replayTut">Replay tutorial</button><button id="closeHelp">Done</button>`;
   const close = () => { helpOpen = false; overlay.classList.add('hidden'); paused = false; player.lock(); };
   $('closeHelp').onclick = close; $('replayTut').onclick = () => { close(); data.tutorialDone = false; startTutorial(); };
@@ -320,13 +338,13 @@ addEventListener('pagehide', () => save(data));
   // drag anywhere on the view to look; a short tap acts (throw, photograph, beat)
   canvas.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || lid >= 0 || paused) return; lid = e.pointerId; lx = sx = e.clientX; ly = sy = e.clientY; st = performance.now(); moved = 0; });
   canvas.addEventListener('pointermove', e => { if (e.pointerId !== lid) return; moved += Math.abs(e.clientX - lx) + Math.abs(e.clientY - ly); player.look((e.clientX - lx) * 1.5, (e.clientY - ly) * 1.5); lx = e.clientX; ly = e.clientY; });
-  const endLook = (e: PointerEvent) => { if (e.pointerId !== lid) return; lid = -1; if (e.type === 'pointerup' && !tour && world && performance.now() - st < 220 && moved < 12) { active?.press?.('Space'); if (active?.id === 'snowball-targets') data.stats.throws++; active?.click?.(1); } };
+  const endLook = (e: PointerEvent) => { if (e.pointerId !== lid) return; lid = -1; if (e.type === 'pointerup' && !tour && world && performance.now() - st < 220 && moved < 12) { if (cast.view === 'drone') { takeOverDrone(); return; } active?.press?.('Space'); if (active?.id === 'snowball-targets') data.stats.throws++; active?.click?.(1); } };
   canvas.addEventListener('pointerup', endLook); canvas.addEventListener('pointercancel', endLook);
   const hold = (id: string, down: () => void, up: () => void) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* ignore */ } b.classList.add('on'); down(); }); const end = () => { b.classList.remove('on'); up(); }; b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end); };
   hold('tJump', () => player.keys.add('Space'), () => player.keys.delete('Space'));
   hold('tAct', () => { active?.press?.('Space'); chargeStart(); }, () => chargeRelease());
   const tap = (id: string, f: () => void) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); f(); });
-  tap('tView', () => cycleView()); tap('tMenu', () => showMenu(true)); tap('tPhoto', () => takePhoto()); tap('tRetry', () => { if (active && def) startMinigame(def.minigames.indexOf(active.id)); }); tap('tGames', () => openSheet()); tap('tHelp', () => help()); tap('tDecor', () => decorSheet());
+  tap('tView', () => cycleView()); tap('tTake', () => takeOverDrone()); tap('tMenu', () => showMenu(true)); tap('tPhoto', () => takePhoto()); tap('tRetry', () => { if (active && def) startMinigame(def.minigames.indexOf(active.id)); }); tap('tGames', () => openSheet()); tap('tHelp', () => help()); tap('tDecor', () => decorSheet());
   document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('gesturechange', e => e.preventDefault());
   document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
   addEventListener('contextmenu', e => { if (mobile) e.preventDefault(); });
@@ -339,6 +357,21 @@ function openSheet() {
   sheet.classList.remove('hidden'); scrim.classList.remove('hidden'); scrim.onclick = close;
   sheet.querySelectorAll<HTMLElement>('button').forEach(b => (b.onclick = () => { const v = b.dataset.i!; close(); if (v === 'x') return; if (v === '-1') { active?.dispose(); active = null; toast('Free exploration'); } else startMinigame(Number(v)); }));
 }
+/** Turns every <select> into an iPhone-style row: grey value and chevron, tapping opens a bottom sheet with a checkmark list. */
+function enhanceSelects(root: HTMLElement) {
+  root.querySelectorAll<HTMLSelectElement>('select').forEach(sel => {
+    if (sel.dataset.ios) return; sel.dataset.ios = '1'; const row = sel.closest('.row') as HTMLElement | null; if (!row) return; sel.style.display = 'none';
+    const val = document.createElement('span'); val.className = 'val selv'; const chev = document.createElement('span'); chev.className = 'chev'; chev.textContent = '›'; row.append(val, chev);
+    const sync = () => { val.textContent = sel.selectedOptions[0]?.textContent ?? ''; }; sync(); sel.addEventListener('change', sync); row.tabIndex = 0; row.setAttribute('role', 'button');
+    const open = () => {
+      const sheet = $('sheet'), scrim = $('scrim'); const bn = document.getElementById('banner'); if (bn) bn.style.display = 'none'; const close = () => { sheet.classList.add('hidden'); scrim.classList.add('hidden'); }; const title = row.querySelector('.lab')?.textContent ?? '';
+      sheet.innerHTML = `<div class="grp"><div class="ttl">${esc(title)}</div>${Array.from(sel.options).map((o, i) => `<button class="opt" data-i="${i}">${i === sel.selectedIndex ? '✓ ' : ''}${esc(o.textContent ?? '')}</button>`).join('')}</div><div class="grp cancel"><button data-i="x">Cancel</button></div>`;
+      sheet.classList.remove('hidden'); scrim.classList.remove('hidden'); scrim.onclick = close; haptic(6);
+      sheet.querySelectorAll<HTMLElement>('button').forEach(b => (b.onclick = () => { const v = b.dataset.i!; close(); if (v === 'x') return; sel.selectedIndex = Number(v); sel.dispatchEvent(new Event('change', { bubbles: true })); haptic(8); }));
+    };
+    row.onclick = open; row.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+  });
+}
 function banner(text: string, id: string) { if (sessionStorage.getItem(id)) return; const b = $('banner'); $('bannerText').textContent = text; b.style.display = 'flex'; $('bannerX').onclick = () => { b.style.display = 'none'; sessionStorage.setItem(id, '1'); }; }
 let wl: { release(): Promise<void> } | null = null;
 async function wakeLock() { try { const nv = navigator as unknown as { wakeLock?: { request(t: string): Promise<{ release(): Promise<void> }> } }; if (nv.wakeLock && !wl) { wl = await nv.wakeLock.request('screen'); (wl as unknown as EventTarget).addEventListener?.('release', () => { wl = null; }); } } catch { wl = null; } }
@@ -347,7 +380,7 @@ for (const ev of ['orientationchange']) addEventListener(ev, () => setTimeout(re
 
 // ---- menu ----
 const EMOJI: Record<string, string> = { farm: '🚜', tree: '🎄', street: '🏘️', market: '🛍️', garden: '🌲', zoo: '🦌', drive: '🚗', tower: '🗼', village: '🏡', square: '⛲', water: '⛵', castle: '🏰' };
-const APP_VERSION = '0.13.1';
+const APP_VERSION = '0.14.0';
 type TabId = 'tours' | 'people' | 'shop' | 'awards' | 'settings';
 const tabScroll: Record<string, number> = {}; let currentTab: TabId = 'tours';
 const QDESC = (q: Quality) => { const c = QUALITY[q]; return `${c.label}: up to ${c.bulbCap.toLocaleString()} bulbs drawn, ${c.shadowMap ? 'shadows ' + c.shadowMap + 'px' : 'no shadows'}, ${c.bloom ? 'glow bloom' : 'no bloom'}, ${c.npcs} wandering characters, ${Math.round(c.pixelRatio * 100)}% resolution.`; };
@@ -376,7 +409,8 @@ function showMenu(resume: boolean) {
    <div class="hdr" id="gridHdr">Displays</div><div class="group" id="grid" role="list"></div>
   </section>
   <section class="tab hidden" id="tab-people" role="tabpanel">
-   <div class="card static"><div class="ico big" style="background:${showHue[curChar.show]}">🎭</div><div class="rt"><div class="rs cap">You are playing as</div><div class="rn" id="curName">${esc(curChar.name)}</div><div class="rs" id="curAbout">${esc(SHOWS[curChar.show])} · ${ABILITIES[curChar.show].name}: ${ABILITIES[curChar.show].desc}</div></div></div>
+   <div class="btnrow">${resume && def ? '<button id="resumeP">Resume</button>' : `<button id="contP">${lastScene ? 'Continue: ' + esc(lastScene.name) : 'Play: ' + esc(scenes[0].name)}</button>`}</div>
+   <div class="card static"><div class="ico big" id="curIco" style="background:${showHue[curChar.show]}">${thumbOf(curChar.id) ? `<img class="th" alt="" src="${thumbOf(curChar.id)}"/>` : '🎭'}</div><div class="rt"><div class="rs cap">You are playing as</div><div class="rn" id="curName">${esc(curChar.name)}</div><div class="rs" id="curAbout">${esc(SHOWS[curChar.show])} · ${ABILITIES[curChar.show].name}: ${ABILITIES[curChar.show].desc}</div></div></div>
    <div class="btnrow"><button class="sec" id="randChar">🎲 Random character</button></div>
    <div class="searchrow"><div class="search"><span class="mag">⌕</span><input id="cq" type="search" placeholder="Search ${CHARACTERS.length} characters" aria-label="Search characters" autocomplete="off"/><button class="clr hidden" id="cqclr" aria-label="Clear search">✕</button></div></div>
    <div class="chips" id="showChips">${(Object.keys(SHOWS) as Show[]).map(k => `<button class="chip ${k === chShow ? 'on' : ''}" data-show="${k}">${SHOWS[k].replace(/ \(1964\)/, '')} · ${CHARACTERS.filter(c => c.show === k).length}</button>`).join('')}</div>
@@ -384,7 +418,7 @@ function showMenu(resume: boolean) {
    ${foot('Press V (or the 👁 button on a phone) to cycle first person, third person and drone view. These are stylized low-poly tributes built from public descriptions.')}
   </section>
   <section class="tab hidden" id="tab-shop" role="tabpanel">
-   <div class="hdr">Your candy canes</div><div class="group"><div class="row static"><span class="lab">🍬 Balance</span><span class="val" id="candyBal"></span></div></div>${foot('Earn candy canes from the tutorial, gifts, stars, Santa and golden gifts. Characters unlock in the Characters tab for ' + CHAR_PRICE + ' 🍬 each.')}
+   <div class="hdr">Your candy canes</div><div class="group"><div class="row static"><span class="lab">🍬 Balance</span><span class="val" id="candyBal"></span></div></div>${foot('', 'shopNote')}
    <div class="hdr">Light-show effects</div><div class="group" id="shopFx"></div>
    <div class="hdr">Decorations</div><div class="group" id="shopDecor"></div>${foot('Press B to place the selected decoration in a display, N to switch type, Z to undo. On a phone, tap 🎄. Decorations are saved per display.')}
   </section>
@@ -393,19 +427,22 @@ function showMenu(resume: boolean) {
    <div class="hdr" id="achHdr">Achievements</div><div class="group" id="ach"></div>
   </section>
   <section class="tab hidden" id="tab-settings" role="tabpanel">
+   <div class="hdr">Game</div><div class="group"><div class="row"><span class="lab">Play mode</span><select id="mode" aria-label="Play mode"><option value="unlocked" ${S.mode === 'unlocked' ? 'selected' : ''}>Unlocked</option><option value="game" ${S.mode === 'game' ? 'selected' : ''}>Game</option></select></div></div>${foot('Unlocked: every character, effect and decoration is available from the start. Game: earn candy canes and spend them in the Candy Shop to unlock things.', 'modeFoot')}
    <div class="hdr">Graphics</div><div class="group">
     <div class="row"><span class="lab">Graphics mode</span><select id="qual" aria-label="Graphics mode">${QUALITIES.map(x => `<option value="${x}" ${x === S.quality ? 'selected' : ''}>${QUALITY[x].label}</option>`).join('')}</select></div>
     ${rowRange('fov', 'Field of view', 55, 100, 1, S.fov, '°')}${sw('ada', 'Auto-lower quality if slow', S.adaptive)}${sw('fps', 'Show FPS', S.showFps)}</div>${foot(QDESC(S.quality), 'qfoot')}
    <div class="hdr">Audio</div><div class="group">${rowRange('vol', 'Volume', 0, 1, 0.05, S.volume)}</div>${foot('Press M in game to mute.')}
    <div class="hdr">Controls</div><div class="group">${rowRange('sens', 'Look sensitivity', 0.3, 2.5, 0.1, S.sensitivity, '×')}${sw('inv', 'Invert Y', S.invertY)}${rowSel('mob', 'Mobile mode (touch controls)', ['auto', 'on', 'off'], S.mobile)}${rowSel('dview', 'Starting camera', ['first', 'third', 'drone'], S.defaultView)}${sw('hap', 'Haptics (on devices that support it)', S.haptics)}${rowSel('dif', 'Difficulty', ['easy', 'normal', 'hard'], S.difficulty)}</div>${foot('Auto turns on touch controls for phones and tablets. iPhone Safari does not allow web pages to vibrate, so haptics only work on Android.')}
+   <div class="hdr">Look</div><div class="group">${rowSel('look', 'Visual style', LOOKS, S.look)}</div>${foot(LOOK_DESC[S.look], 'lookFoot')}
    <div class="hdr">Interface</div><div class="group">${sw('map', 'Show minimap', S.showMinimap)}${sw('cmp', 'Show compass', S.showCompass)}${sw('crs', 'Show crosshair', S.crosshair)}${rowRange('hs', 'HUD size', 0.8, 1.4, 0.05, S.hudScale, '×')}</div>
    <div class="hdr">Accessibility</div><div class="group">${sw('rm', 'Reduce motion', S.reducedMotion)}${sw('rt', 'Reduce transparency', S.reduceTransparency)}${sw('big', 'Larger text', S.bigText)}${sw('bold', 'Bold text', S.boldText)}</div>${foot('Reduce transparency swaps frosted glass for solid panels. Reduce motion shortens screen transitions and camera bob.')}
-   <div class="hdr">Keyboard</div><div class="group">${[['WASD / arrows', 'Move'], ['Shift', 'Run'], ['Space', 'Jump'], ['V', 'Camera view'], ['1–5 / 0', 'Minigames / free roam'], ['R', 'Retry minigame'], ['F', 'Photo'], ['T', 'Automated tour'], ['H', 'Help'], ['M', 'Mute'], ['P or Esc', 'Menu']].map(([k, t]) => `<div class="row static"><span class="lab">${t}</span><span class="val kbd">${k}</span></div>`).join('')}</div>
+   <div class="hdr">Keyboard</div><div class="group">${[['WASD / arrows', 'Move'], ['Shift', 'Run'], ['Space', 'Jump'], ['V', 'Camera view'], ['E', 'Take over the drone'], ['1–5 / 0', 'Minigames / free roam'], ['R', 'Retry minigame'], ['F', 'Photo'], ['T', 'Automated tour'], ['H', 'Help'], ['M', 'Mute'], ['P or Esc', 'Menu']].map(([k, t]) => `<div class="row static"><span class="lab">${t}</span><span class="val kbd">${k}</span></div>`).join('')}</div>
    <div class="hdr">Save data</div><div class="group"><div class="row" id="exp"><span class="lab" style="color:var(--blue)">Copy save code</span></div><div class="row" id="imp"><span class="lab" style="color:var(--blue)">Import save code</span></div><div class="row" id="defs"><span class="lab" style="color:var(--blue)">Restore default settings</span></div><div class="row" id="rst"><span class="lab" style="color:var(--red)">Reset all progress</span></div></div><textarea id="code" class="hidden" rows="3"></textarea>${foot(`Stored on this device: ${(exportSave(data).length / 1024).toFixed(1)} KB.`)}
    <div class="hdr">About</div><div class="group"><div class="row static"><span class="lab">Version</span><span class="val">${APP_VERSION}</span></div><div class="row" id="whatsnew"><span class="lab">What’s new</span><span class="chev">›</span></div><div class="row static"><span class="lab">Displays · Characters</span><span class="val">${scenes.length} · ${CHARACTERS.length}</span></div></div>${foot('Stylized fan recreations, not surveyed replicas. Character models are tributes built from public descriptions. Star data: d3-celestial.')}
   </section>
   </div>
   <nav class="tabbar" id="tabbar" role="tablist">${tabs.map(t => `<button role="tab" data-tab="${t.id}" aria-selected="${t.id === currentTab}" class="${t.id === currentTab ? 'on' : ''}"><span class="ti">${t.icon}</span><span class="tl">${t.label}</span>${t.id === 'awards' && data.achievements.length ? `<i class="bdg">${data.achievements.length}</i>` : ''}</button>`).join('')}</nav>`;
+  enhanceSelects(menu);
   const clock = () => { const d = new Date(); $('clock').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }; clock();
   const grid = $('grid');
   const row = (s: SceneDef) => { const st = sceneStars(s.id), mx = s.minigames.length * 3; return `<div class="row" role="listitem" tabindex="0" data-id="${s.id}" title="${esc(s.description)}"><div class="ico" style="background:${hue[s.palette]}">${EMOJI[s.archetype] ?? '🎄'}</div><div class="rt"><div class="rn">${s.index}. ${esc(s.name)}${s.id === 'kermit-tyree-farm' ? '<i class="new">NEW</i>' : ''}${isFlagship(s.id) ? '<i class="new gold">FLAGSHIP</i>' : ''}${s.id === data.last ? '<i class="new gray">LAST</i>' : ''}</div><div class="rs">${esc(s.place)}, ${esc(s.country)} · level ${s.difficulty}${isFlagship(s.id) ? '' : ' · quick visit'}</div><div class="rs">${sceneDone(s) ? '<b class="ok">✔ Complete</b> · ' : ''}★ ${st}/${mx} · 🎁 ${(data.giftsFound[s.id] ?? []).length}/20${data.goldenFound.includes(s.id) ? ' 🌟' : ''}</div><div class="pbar"><i style="width:${Math.round(st / mx * 100)}%"></i></div></div><button class="tourbtn" data-tour="${s.id}" aria-label="Automated tour of ${esc(s.name)}">Tour</button><button class="fav" data-fav="${s.id}" aria-label="Favorite">${data.favorites.includes(s.id) ? '★' : '☆'}</button><span class="chev">›</span></div>`; };
@@ -430,18 +467,19 @@ function showMenu(resume: boolean) {
     alertBox(`Unlock ${name}?`, `This costs ${price} 🍬. You have ${data.stats.candy}.`, [{ label: 'Cancel' }, { label: `Buy for ${price} 🍬`, cb: () => { if (key.startsWith('character:')) { data.stats.candy -= price; data.owned.push(key.slice(10)); } else buy(data, key, price); save(data); haptic(20); music.sfx('win'); toast(`🍬 Unlocked ${name}!`, 2500); after(); renderShop(); $('summary').textContent = currentTab === 'shop' ? `🍬 ${data.stats.candy} candy canes` : $('summary').textContent; } }]);
   };
   const renderShop = () => {
-    const bal = document.getElementById('candyBal'); if (!bal) return; bal.textContent = String(data.stats.candy);
-    const row = (it: (typeof ITEMS)[number]) => { const own = data.owned.includes(it.id); const state = it.kind === 'fx' ? (data.fx.includes(it.id) ? '<b class="ok">On</b>' : '<span class="val">Off</span>') : data.decorSel === it.id.slice(6) ? '<b class="ok">Selected</b>' : '<span class="val">Owned</span>'; return `<div class="row ${own ? '' : 'locked'}" tabindex="0" data-item="${it.id}"><div class="ico sm">${it.icon}</div><div class="rt"><div class="rn">${it.name}</div><div class="rs wrap2">${it.desc}</div></div>${own ? state : `<b class="price">${it.price} 🍬</b>`}</div>`; };
+    const bal = document.getElementById('candyBal'); if (!bal) return; bal.textContent = String(data.stats.candy); $('shopNote').textContent = data.settings.mode === 'unlocked' ? 'You are in Unlocked mode, so everything is already available. Switch to Game mode in Settings to earn and spend candy canes.' : `Earn candy canes from the tutorial, gifts, stars, Santa and golden gifts. Characters unlock in the Characters tab for ${CHAR_PRICE} 🍬 each.`;
+    const row = (it: (typeof ITEMS)[number]) => { const own = owns(data, it.id); const state = it.kind === 'fx' ? (data.fx.includes(it.id) ? '<b class="ok">On</b>' : '<span class="val">Off</span>') : data.decorSel === it.id.slice(6) ? '<b class="ok">Selected</b>' : '<span class="val">Owned</span>'; return `<div class="row ${own ? '' : 'locked'}" tabindex="0" data-item="${it.id}"><div class="ico sm">${it.icon}</div><div class="rt"><div class="rn">${it.name}</div><div class="rs wrap2">${it.desc}</div></div>${own ? state : `<b class="price">${it.price} 🍬</b>`}</div>`; };
     $('shopFx').innerHTML = ITEMS.filter(i => i.kind === 'fx').map(row).join(''); $('shopDecor').innerHTML = ITEMS.filter(i => i.kind === 'decor').map(row).join('');
-    menu.querySelectorAll<HTMLElement>('[data-item]').forEach(r => { const it = ITEMS.find(x => x.id === r.dataset.item)!; const act = () => { haptic(8); if (!data.owned.includes(it.id)) { purchase(it.id, it.name, it.price, () => { if (it.kind === 'fx') data.fx.push(it.id); else data.decorSel = it.id.slice(6); save(data); }); return; } if (it.kind === 'fx') { data.fx = data.fx.includes(it.id) ? data.fx.filter(x => x !== it.id) : [...data.fx, it.id]; } else data.decorSel = it.id.slice(6); save(data); renderShop(); }; r.onclick = act; r.onkeydown = e => { if ((e as KeyboardEvent).key === 'Enter') act(); }; });
+    menu.querySelectorAll<HTMLElement>('[data-item]').forEach(r => { const it = ITEMS.find(x => x.id === r.dataset.item)!; const act = () => { haptic(8); if (!owns(data, it.id)) { purchase(it.id, it.name, it.price, () => { if (it.kind === 'fx') data.fx.push(it.id); else data.decorSel = it.id.slice(6); save(data); }); return; } if (it.kind === 'fx') { data.fx = data.fx.includes(it.id) ? data.fx.filter(x => x !== it.id) : [...data.fx, it.id]; } else data.decorSel = it.id.slice(6); save(data); renderShop(); }; r.onclick = act; r.onkeydown = e => { if ((e as KeyboardEvent).key === 'Enter') act(); }; });
   };
   const chars = $('chars'); const renderChars = () => {
     const list = CHARACTERS.filter(c => (cq ? (c.name + ' ' + c.about + ' ' + SHOWS[c.show]).toLowerCase().includes(cq.toLowerCase()) : c.show === chShow));
     $('chHdr').textContent = cq ? `${list.length} results` : `${SHOWS[chShow]} · ${list.length}`;
-    chars.innerHTML = list.map(c => { const own = ownsChar(data, c.id); return `<div class="row ${own ? '' : 'locked'}" role="listitem" tabindex="0" data-ch="${c.id}" aria-selected="${c.id === data.settings.avatar}"><div class="ico" style="background:${showHue[c.show]}">${c.id === data.settings.avatar ? '✓' : own ? '🎭' : '🔒'}</div><div class="rt"><div class="rn">${esc(c.name)}</div><div class="rs wrap2">${esc(c.about)}</div></div>${c.id === data.settings.avatar ? '<b class="ok">Selected</b>' : own ? '<span class="chev">›</span>' : `<b class="price">${CHAR_PRICE} 🍬</b>`}</div>`; }).join('') || `<div class="empty"><div class="eico">🎭</div><div class="rn">No characters found</div></div>`;
+    chars.innerHTML = list.map(c => { const own = ownsChar(data, c.id); return `<div class="row ${own ? '' : 'locked'}" role="listitem" tabindex="0" data-ch="${c.id}" aria-selected="${c.id === data.settings.avatar}"><div class="ico ${own ? '' : 'lockd'}" style="background:${showHue[c.show]}">${thumbOf(c.id) ? `<img class="th" alt="" src="${thumbOf(c.id)}"/>` : c.id === data.settings.avatar ? '✓' : own ? '🎭' : '🔒'}${own ? '' : '<i class="lk">🔒</i>'}</div><div class="rt"><div class="rn">${esc(c.name)}</div><div class="rs wrap2">${esc(c.about)}</div></div>${c.id === data.settings.avatar ? '<b class="ok">Selected</b>' : own ? '<span class="chev">›</span>' : `<b class="price">${CHAR_PRICE} 🍬</b>`}</div>`; }).join('') || `<div class="empty"><div class="eico">🎭</div><div class="rn">No characters found</div></div>`;
+    requestThumbs(renderer, [...list.map(c => c.id), data.settings.avatar, ...CHARACTERS.map(c => c.id)], (id, url) => { chars.querySelectorAll<HTMLElement>(`[data-ch="${id}"] .ico`).forEach(e => { if (!e.querySelector('img.th')) { e.insertAdjacentHTML('afterbegin', `<img class="th" alt="" src="${url}"/>`); e.childNodes.forEach(n => { if (n.nodeType === 3) n.textContent = ''; }); } }); if (id === data.settings.avatar) { const ci = document.getElementById('curIco'); if (ci && !ci.querySelector('img.th')) ci.innerHTML = `<img class="th" alt="" src="${url}"/>`; } });
     chars.querySelectorAll<HTMLElement>('[data-ch]').forEach(r => { const pick = () => { haptic(); const cid = r.dataset.ch!; const ch = CHARACTERS.find(x => x.id === cid)!; if (!ownsChar(data, cid)) { purchase(`character:${cid}`, ch.name, CHAR_PRICE, () => { setAvatar(cid); renderChars(); }); return; } setAvatar(cid); renderChars(); }; r.onclick = pick; r.onkeydown = e => { if ((e as KeyboardEvent).key === 'Enter') pick(); }; });
   };
-  const setAvatar = (id: string) => { data.settings.avatar = id; save(data); if (world) cast.setAvatar(id); const c = CHARACTERS.find(x => x.id === id)!; $('curName').textContent = c.name; $('curAbout').textContent = `${SHOWS[c.show]} · ${ABILITIES[c.show].name}: ${ABILITIES[c.show].desc}`; applyAbility(); };
+  const setAvatar = (id: string) => { data.settings.avatar = id; save(data); if (world) cast.setAvatar(id); const c = CHARACTERS.find(x => x.id === id)!; { const u = thumbOf(id), ci = document.getElementById('curIco'); if (u && ci) ci.innerHTML = `<img class="th" alt="" src="${u}"/>`; } $('curName').textContent = c.name; $('curAbout').textContent = `${SHOWS[c.show]} · ${ABILITIES[c.show].name}: ${ABILITIES[c.show].desc}`; applyAbility(); };
   renderChars();
   const on = (id: string, ev: string, f: (e: Event) => void) => ($(id) as HTMLElement).addEventListener(ev, f);
   const v = (e: Event) => (e.target as HTMLInputElement).value; const ck = (e: Event) => (e.target as HTMLInputElement).checked; const sv = () => { save(data); applySettings(); };
@@ -462,9 +500,11 @@ function showMenu(resume: boolean) {
   menu.querySelectorAll<HTMLElement>('#showChips .chip').forEach(b => (b.onclick = () => { haptic(6); chShow = b.dataset.show as Show; cq = ''; ($('cq') as HTMLInputElement).value = ''; $('cqclr').classList.add('hidden'); menu.querySelectorAll('#showChips .chip').forEach(x => x.classList.toggle('on', x === b)); renderChars(); }));
   on('randChar', 'click', () => { const own = CHARACTERS.filter(x => ownsChar(data, x.id)); const c = own[Math.floor(Math.random() * own.length)]; chShow = c.show; setAvatar(c.id); menu.querySelectorAll('#showChips .chip').forEach(x => x.classList.toggle('on', (x as HTMLElement).dataset.show === c.show)); toast(`You are now ${c.name}`, 2200); renderChars(); });
   // settings
-  on('qual', 'change', e => { S.quality = v(e) as Quality; $('qfoot').textContent = QDESC(S.quality); sv(); }); on('dif', 'change', e => { S.difficulty = v(e) as 'easy'; sv(); }); on('mob', 'change', e => { S.mobile = v(e) as 'auto'; sv(); }); on('dview', 'change', e => { S.defaultView = v(e) as 'first'; sv(); });
+  on('mode', 'change', e => { S.mode = v(e) as 'unlocked'; sv(); renderChars(); renderShop(); toast(S.mode === 'unlocked' ? 'Unlocked mode: everything is available' : 'Game mode: unlock things with candy canes', 2800); }); on('look', 'change', e => { S.look = v(e) as Look; $('lookFoot').textContent = LOOK_DESC[S.look]; applyLook(); sv(); if (world) toast('Re-enter the display for the full change', 2800); }); on('qual', 'change', e => { S.quality = v(e) as Quality; $('qfoot').textContent = QDESC(S.quality); sv(); }); on('dif', 'change', e => { S.difficulty = v(e) as 'easy'; sv(); }); on('mob', 'change', e => { S.mobile = v(e) as 'auto'; sv(); }); on('dview', 'change', e => { S.defaultView = v(e) as 'first'; sv(); });
   bindRange('vol', '', n => (S.volume = n)); bindRange('sens', '×', n => (S.sensitivity = n)); bindRange('fov', '°', n => (S.fov = n)); bindRange('hs', '×', n => (S.hudScale = n));
   bindSw('inv', b => (S.invertY = b)); bindSw('rm', b => (S.reducedMotion = b)); bindSw('big', b => (S.bigText = b)); bindSw('bold', b => (S.boldText = b)); bindSw('rt', b => (S.reduceTransparency = b)); bindSw('fps', b => (S.showFps = b)); bindSw('ada', b => (S.adaptive = b)); bindSw('hap', b => (S.haptics = b)); bindSw('map', b => (S.showMinimap = b)); bindSw('cmp', b => (S.showCompass = b)); bindSw('crs', b => (S.crosshair = b));
+  document.getElementById('contP')?.addEventListener('click', () => startScene(lastScene ?? scenes[0]));
+  document.getElementById('resumeP')?.addEventListener('click', () => { menu.classList.add('hidden'); hud.classList.remove('hidden'); paused = false; player.lock(); });
   document.getElementById('resume')?.addEventListener('click', () => { menu.classList.add('hidden'); hud.classList.remove('hidden'); paused = false; player.lock(); });
   document.getElementById('tourHere')?.addEventListener('click', () => { menu.classList.add('hidden'); paused = false; player.lock(); beginTour(); });
   const cont = document.getElementById('cont'); if (cont) { cont.onclick = () => startScene(scenes.find(s => s.id === data.last)!); cont.onkeydown = e => { if (e.key === 'Enter') startScene(scenes.find(s => s.id === data.last)!); }; }
@@ -496,10 +536,10 @@ function drawMinimap(targets: THREE.Vector3[]) {
 }
 
 // ---- main loop ----
-let lastHeading = -1; let santaCool = 0; let last = performance.now(), time = 0, fpsAcc = 0, fpsN = 0, slowFor = 0, saveTimer = 0;
+let lastHeading = -1; let crackleT = 0; let santaCool = 0; let last = performance.now(), time = 0, fpsAcc = 0, fpsN = 0, slowFor = 0, saveTimer = 0;
 function frame(now: number) {
   requestAnimationFrame(frame); const rawDt = (now - last) / 1000; const dt = Math.min(0.05, rawDt); last = now;
-  if (!renderer || !world || !def) return; time += dt; fpsAcc += rawDt; fpsN++;
+  if (!renderer || !world || !def) return; time += dt; fpsAcc += rawDt; fpsN++; const animT = data.settings.look === 'storybook' ? Math.floor(time * 12) / 12 : time; if (gradePass) gradePass.uniforms.time.value = time;
   if (fpsAcc > 0.5) { const fps = fpsN / fpsAcc; if (data.settings.showFps) fpsEl.textContent = `${fps.toFixed(0)} fps · ${world.lights.count} lights · ${quality}`;
     if (!paused && data.settings.adaptive && fps < 28) slowFor += fpsAcc; else slowFor = 0;
     if (slowFor > 4 && quality !== 'potato') { quality = stepDown(quality); data.settings.quality = quality; save(data); slowFor = 0; const qc = QUALITY[quality]; if (qc.bloom === 0) { composer?.dispose(); composer = null; bloom = null; } if (qc.shadowMap === 0 && world) world.sun.castShadow = false; resize(); toast(`Performance: lowered to ${qc.label}. Re-enter the display for the full change.`, 3500); }
@@ -507,7 +547,7 @@ function frame(now: number) {
   if (!paused) {
     const fp = tour ? tour.look : player.pos; if (world.sun.castShadow) { world.sun.position.set(fp.x - 50, 110, fp.z + 40); world.sun.target.position.set(fp.x, 0, fp.z); }
     if (tour) { tour.update(dt); tour.apply(camera); if (tour.done) endTour(true); } else player.update(dt, world.obstacles, world.size);
-    cast.suppress = !!tour; cast.update(dt, time, player, camera, world.obstacles, world.size, castRand); music.tick(); world.update(time); if (world.santa && !tour) { santaCool -= dt; if (santaCool <= 0 && Math.hypot(player.pos.x - world.santa.x, player.pos.z - world.santa.z) < 4.5) { santaCool = 25; toast('🎅 Santa Kermit: “Merry Christmas! Have a candy cane!” 🍬', 3500); music.sfx('pickup'); if (!santaDone) { santaDone = true; addCandy(CANDY.santa); } } } bursts?.update(dt); data.stats.playSeconds += dt; saveTimer += dt; if (saveTimer > 20) { saveTimer = 0; save(data); }
+    cast.suppress = !!tour; cast.update(dt, animT, player, camera, world.obstacles, world.size, castRand); music.tick(); world.focus.copy(player.pos); world.update(animT); crackleT -= dt; if (crackleT <= 0 && !tour) { crackleT = 0.25; if (world.houses.some(h => Math.hypot(h.x - player.pos.x, h.z - player.pos.z) < 14) && Math.random() < 0.3) music.sfx('crackle'); } if (world.santa && !tour) { santaCool -= dt; if (santaCool <= 0 && Math.hypot(player.pos.x - world.santa.x, player.pos.z - world.santa.z) < 4.5) { santaCool = 25; toast('🎅 Santa Kermit: “Merry Christmas! Have a candy cane!” 🍬', 3500); music.sfx('pickup'); if (!santaDone) { santaDone = true; addCandy(CANDY.santa); } } } if (!tour) { if (cast.view === 'drone' && droneAuto) { if (!droneStarted) { droneStarted = true; droneAuto.reset(camera); } droneAuto.update(dt, camera); } else if (cast.view === 'fly') droneFly.update(dt, player, camera, world.size); } bursts?.update(dt); data.stats.playSeconds += dt; saveTimer += dt; if (saveTimer > 20) { saveTimer = 0; save(data); }
     if (!tour) {
     const fov = data.settings.fov + (player.sprinting && player.speed > 0 && !data.settings.reducedMotion ? 6 : 0); camera.fov += (fov - camera.fov) * Math.min(1, dt * 6); camera.updateProjectionMatrix();
     const pad = player.gamepad(); if (pad.a && !(window as any).__padA) { active?.press?.('Space'); active?.click?.(1); } (window as any).__padA = pad.a;
@@ -523,7 +563,7 @@ function frame(now: number) {
   }
   if (wantShot) { wantShot = false; photoQuestCheck(); { const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); haptic(15); } (composer ?? { render: () => renderer.render(world!.scene, camera) }).render(); canvas.toBlob(b => { if (!b) return; const file = new File([b], `oneshotd-${def!.id}.png`, { type: 'image/png' }); const nv = navigator as unknown as { canShare?: (d: unknown) => boolean; share?: (d: unknown) => Promise<void> }; if (mobile && nv.canShare?.({ files: [file] })) { void nv.share!({ files: [file], title: 'OneShotD' }).catch(() => {}); data.stats.photos++; checkAchievements(); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `oneshotd-${def!.id}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); data.stats.photos++; toast('📸 Photo saved'); checkAchievements(); }); }
   const finale = now < finaleUntil; const flash = data.settings.reducedMotion ? 0 : Math.sin(time * 8) * 0.3;
-  world.lights.update(time, music.position(time), finale ? 1.5 + flash : 1); if (bloom) bloom.strength = finale ? QUALITY[quality].bloom * 1.5 : QUALITY[quality].bloom;
+  world.lights.update(time, music.position(time), finale ? 1.5 + flash : 1 + (data.settings.look !== 'classic' && !data.settings.reducedMotion ? Math.sin(time * 0.8) * 0.05 : 0)); if (bloom) bloom.strength = finale ? QUALITY[quality].bloom * 1.5 : QUALITY[quality].bloom;
   const targets = active ? active.targetPositions() : tour || paused ? [] : objTargets;
   { const h = Math.round(((-player.yaw * 180 / Math.PI) % 360 + 360) % 360 / 5) * 5; if (h !== lastHeading) { lastHeading = h; const L = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']; let html = ''; for (let d = -60; d <= 60; d += 15) { const a = ((h + d) % 360 + 360) % 360; const card = a % 45 === 0 ? L[a / 45] : ''; html += `<span class="${card ? 'c' : ''}${d === 0 ? ' mid' : ''}">${card || (a % 15 === 0 ? '·' : '')}</span>`; } $('compass').innerHTML = `<div class="cr">${html}</div><div class="ch">${h}°</div>`; } }
   topEl.textContent = mobile ? `${def.name} · ★ ${sceneStars(def.id)}/${def.minigames.length * 3} · 🎁 ${giftsRound.size}/20 · 🍬 ${data.stats.candy}` : `${def.name} · ★ ${sceneStars(def.id)}/${def.minigames.length * 3} · 🎁 ${giftsRound.size}/20 · 🍬 ${data.stats.candy} · [${def.minigames.map((m, i) => `${i + 1}:${MINIGAME_INFO[m].title}${(data.stars[def!.id]?.[m] ?? 0) ? ' ✔' : ''}`).join('  ')}]`;

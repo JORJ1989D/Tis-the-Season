@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0 - Cozy look, play modes, thumbnails, drone flyover
+- Cozy look (default): warm colour grade, vignette and film grain, handmade vertex wobble on trees, houses and snowmen, felt and wool bump textures, snow drifts at building bases, chimney smoke, cocoa steam, wreaths, warm window glows, twinkling ground sparkle, a near layer of big snowflakes, softly breathing lights, snow-crunch footsteps and fireplace crackle. Choose Cozy, Classic or Storybook (posterized tones and stop-motion animation) in Settings.
+- Play mode: Unlocked (default) makes every character, effect and decoration available; Game mode uses candy canes to unlock them.
+- Character select shows each character's sprite as a thumbnail, with Resume or Continue at the top.
+- All dropdowns are iPhone-style rows that open a bottom sheet with a checkmark list.
+- Drone view (V) is now an automatic flyover of the landmarks. Click, press E or tap the hand button to take over and fly it with WASD, Space and C, Shift to boost.
+
 ## 0.13.1
 - Medium is now the default graphics mode, and existing saves move to Medium once (change it in Settings).
 

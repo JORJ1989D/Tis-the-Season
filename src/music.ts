@@ -42,13 +42,14 @@ export class Music {
     const s = this.ctx.createBufferSource(); s.buffer = b; s.loop = true; const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420; this.wind = this.ctx.createGain(); this.wind.gain.value = 0.02; s.connect(f); f.connect(this.wind); this.wind.connect(this.ctx.destination); s.start(); this.apply();
   }
   /** Short sound effects. */
-  sfx(kind: 'pickup' | 'fail' | 'win' | 'step' | 'throw' | 'hit' | 'miss' | 'beat') {
+  sfx(kind: 'pickup' | 'fail' | 'win' | 'step' | 'throw' | 'hit' | 'miss' | 'beat' | 'crackle') {
     if (!this.ctx || !this.sfxGain) return; const t = this.ctx.currentTime;
     switch (kind) {
       case 'pickup': this.tone(88, t, 0.25, 'sine', 0.5, this.sfxGain); this.tone(95, t + 0.07, 0.3, 'sine', 0.4, this.sfxGain); break;
       case 'win': [72, 76, 79, 84].forEach((m, i) => this.tone(m, t + i * 0.11, 0.4, 'triangle', 0.5, this.sfxGain!)); break;
       case 'fail': this.tone(48, t, 0.35, 'sawtooth', 0.25, this.sfxGain); this.tone(45, t + 0.15, 0.4, 'sawtooth', 0.25, this.sfxGain); break;
-      case 'step': this.noise(0.06, 1800, 0.12); break;
+      case 'step': this.noise(0.05, 2400 + Math.random() * 900, 0.11); setTimeout(() => this.noise(0.08, 1100 + Math.random() * 500, 0.1), 38); break; // soft two-part snow crunch
+      case 'crackle': this.noise(0.02 + Math.random() * 0.03, 2800 + Math.random() * 2500, 0.05); break; // fireplace pop
       case 'throw': this.noise(0.18, 900, 0.3); break;
       case 'hit': this.tone(96, t, 0.2, 'square', 0.2, this.sfxGain); break;
       case 'miss': this.tone(52, t, 0.15, 'square', 0.15, this.sfxGain); break;

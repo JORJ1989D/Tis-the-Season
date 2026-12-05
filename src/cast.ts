@@ -3,8 +3,8 @@ import { buildCharacter, animateRig, CHARACTERS, DEFAULT_AVATAR, type Rig } from
 import type { Obstacle } from './world';
 import type { Player } from './player';
 
-export type View = 'first' | 'third' | 'drone';
-export const VIEW_LABEL: Record<View, string> = { first: 'First person', third: 'Third person', drone: 'Drone view' };
+export type View = 'first' | 'third' | 'drone' | 'fly';
+export const VIEW_LABEL: Record<View, string> = { first: 'First person', third: 'Third person', drone: 'Drone flyover', fly: 'Free drone' };
 const angDiff = (a: number, b: number) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
 interface Npc { rig: Rig; id: string; x: number; z: number; tx: number; tz: number; wait: number; speed: number; face: number; phase: { p: number }; moving: number }
 
@@ -37,6 +37,6 @@ export class Cast {
     a.group.visible = this.view !== 'first' && !this.suppress; if (this.view === 'first' || this.suppress) return;
     const dir = player.dir(); const focus = new THREE.Vector3(player.pos.x, Math.max(0, player.pos.y - 1.7) + a.height * 0.7, player.pos.z);
     if (this.view === 'third') { const dist = 1.6 + a.height * 1.25; const p = focus.clone().addScaledVector(dir, -dist); p.y = Math.max(0.5, p.y + 0.4); camera.position.copy(p); camera.lookAt(focus); }
-    else { const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)); const p = focus.clone().addScaledVector(fwd, -9 - (player.pitch + 1.4) * 4); p.y = 15 + (player.pitch + 1.4) * 6; camera.position.copy(p); camera.lookAt(focus.x, focus.y * 0.5, focus.z); }
+    // 'drone' (automatic flyover) and 'fly' (manual) place the camera in main.ts
   }
 }

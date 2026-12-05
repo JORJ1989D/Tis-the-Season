@@ -292,13 +292,19 @@ body.view-other #obj{top:calc(env(safe-area-inset-top) + 64px)}
 .row.locked .rn{opacity:.75}
 .tabbar .tl{font-size:9.5px}
 i.new.gold{background:#ffd60a;color:#000}
+.ico{position:relative;overflow:hidden}.ico img.th{width:100%;height:100%;object-fit:contain;display:block}.ico.big img.th{transform:scale(1.05)}.ico .lk{position:absolute;right:1px;bottom:0;font-size:12px;font-style:normal;text-shadow:0 1px 3px #000}.ico.lockd img.th{filter:grayscale(.6) brightness(.8)}
+body.look-cozy #vig{background:radial-gradient(ellipse at center,transparent 55%,#1a0c0a88 100%)}
+.row .selv{color:var(--t2);text-transform:capitalize;margin-left:auto;padding-right:6px}.row[role=button]{cursor:pointer}#sheet button.opt{text-transform:capitalize}
+#droneHint{display:none;position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 16px);transform:translateX(-50%);background:#1c1c1ecc;backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:.5px solid #ffffff2b;padding:8px 14px;font-size:13px;font-weight:600;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+body.mobile .tbtn#tTake{display:none}body.mobile.drone-auto .tbtn#tTake{display:flex}
+body.mobile #droneHint{bottom:calc(env(safe-area-inset-bottom) + 8px);font-size:11px}
 </style></head><body>
 <canvas id="c"></canvas>
-<div id="hud" class="hidden"><div id="vig"></div><div id="tbar"></div><div class="top" id="top"></div><div class="goal" id="goal"></div><div class="hint" id="hint"></div><div id="obj" aria-live="polite"></div><div id="helpBtn" role="button" aria-label="Help">? Help (H)</div><div class="cross"></div><div class="charge" id="charge"><i></i></div>
+<div id="hud" class="hidden"><div id="vig"></div><div id="tbar"></div><div class="top" id="top"></div><div class="goal" id="goal"></div><div class="hint" id="hint"></div><div id="obj" aria-live="polite"></div><div id="droneHint"></div><div id="helpBtn" role="button" aria-label="Help">? Help (H)</div><div class="cross"></div><div class="charge" id="charge"><i></i></div>
 <svg id="arrow" viewBox="0 0 40 40"><path d="M20 4 34 34 20 27 6 34z" fill="#0a84ff" stroke="#fff" stroke-width="1.5"/></svg><div id="dist"></div><div id="beat"></div>
 <canvas id="minimap" width="300" height="300"></canvas><div class="toast" id="toast"></div><div id="compass"></div><div id="flash"></div><div id="fps"></div>
 <div id="stick"><i></i></div><div class="tbtn" id="tRun">Run</div><div class="tbtn" id="tJump">Jump</div><div class="tbtn" id="tAct">Act</div>
-<div id="tcol"><div class="tbtn" id="tMenu">☰</div><div class="tbtn" id="tGames">🎮</div><div class="tbtn" id="tHelp">?</div><div class="tbtn" id="tDecor">🎄</div><div class="tbtn" id="tTour">🎥</div><div class="tbtn" id="tPhoto">📷</div><div class="tbtn" id="tRetry">↻</div><div class="tbtn" id="tView">👁</div></div></div>
+<div id="tcol"><div class="tbtn" id="tMenu">☰</div><div class="tbtn" id="tGames">🎮</div><div class="tbtn" id="tHelp">?</div><div class="tbtn" id="tTake">✋</div><div class="tbtn" id="tDecor">🎄</div><div class="tbtn" id="tTour">🎥</div><div class="tbtn" id="tPhoto">📷</div><div class="tbtn" id="tRetry">↻</div><div class="tbtn" id="tView">👁</div></div></div>
 <div id="alert" class="hidden"></div><div id="scrim" class="hidden"></div><div id="sheet" class="hidden"></div><div id="banner"><span id="bannerText"></span><button id="bannerX">OK</button></div>
 <div id="tourui" class="hidden"><div class="bar top"></div><div class="bar bot"></div><div class="cap"><div class="tp" id="tourProg"></div><div class="tt" id="tourTitle"></div><div class="tx" id="tourText"></div></div><div class="tb"><button id="tourPrev" title="Previous stop (←)">‹ Back</button><button id="tourNext" title="Next stop (→)">Next ›</button><button id="tourExit" title="Exit tour (T or Esc)">Done</button></div></div>
 <div id="menu"></div><canvas id="snow" class="hidden"></canvas>

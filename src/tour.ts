@@ -4,7 +4,7 @@ import type { SceneDef } from './types';
 
 const ease = (t: number) => t * t * (3 - 2 * t);
 /** Generic captions about how each landmark kind is depicted in this recreation (not claims about the real site). */
-const BLURB: Record<LandmarkKind, string> = {
+export const BLURB: Record<LandmarkKind, string> = {
   intro: '',
   santa: 'A friendly Santa stands by the porch handing out candy canes to everyone who stops by.',
   garage: 'The garage door glows with rows of twinkling lights, with more wrapped around every corner.',

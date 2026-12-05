@@ -3,7 +3,7 @@ import type { Obstacle } from './world';
 
 export class Player {
   pos = new THREE.Vector3(0, 1.7, 0); yaw = 0; pitch = 0; keys = new Set<string>(); locked = false; vy = 0;
-  sensitivity = 1; invertY = false; reducedMotion = false; touchMove = { x: 0, y: 0 }; touchActive = false; stepTimer = 0; onStep: () => void = () => {}; sprinting = false; speed = 0; speedScale = 1; gravity = 14; jumpV = 5.5; jumpBase = 5.5; abilitySpeed = 1;
+  sensitivity = 1; invertY = false; reducedMotion = false; touchMove = { x: 0, y: 0 }; touchActive = false; stepTimer = 0; onStep: () => void = () => {}; sprinting = false; speed = 0; speedScale = 1; gravity = 14; jumpV = 5.5; jumpBase = 5.5; abilitySpeed = 1; frozen = false;
   constructor(private cam: THREE.PerspectiveCamera, private dom: HTMLElement) {
     addEventListener('keydown', e => { this.keys.add(e.code); });
     addEventListener('keyup', e => { this.keys.delete(e.code); });
@@ -15,6 +15,7 @@ export class Player {
   lock() { this.dom.requestPointerLock?.(); }
   dir() { return new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch)); }
   update(dt: number, obstacles: Obstacle[], size: number, speedMul = 1) {
+    if (this.frozen) { this.speed = 0; this.sprinting = false; return; }
     const f = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
     const s = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
     const pad = this.gamepad(); if (pad.lx || pad.ly) this.look(pad.lx * 900 * dt, pad.ly * 900 * dt);
