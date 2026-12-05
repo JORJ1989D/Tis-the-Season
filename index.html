@@ -274,13 +274,26 @@ body.notrans #menu .nav,body.notrans .tabbar,body.notrans #hud .top,body.notrans
 body.calm *{animation-duration:.01ms!important;transition-duration:.01ms!important}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 @media (prefers-contrast:more){:root{--sep:#8e8e93;--t2:#ffffffcc}.row,.card{border:1px solid #ffffff33}}
+
+/* ---------- guidance: objective card, help, result dialogs ---------- */
+#obj{position:absolute;top:calc(env(safe-area-inset-top) + 64px);left:12px;width:min(260px,40vw);display:none;pointer-events:auto;background:#1c1c1eb8;backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:.5px solid #ffffff1f;padding:9px 13px 10px;font-size:calc(13px*var(--hud));line-height:1.35;overflow:hidden}
+#obj b{display:block;font-size:10px;letter-spacing:.08em;color:var(--blue,#0a84ff);font-weight:700;margin-bottom:2px}
+#obj span{display:block;font-weight:600}
+#obj em{display:block;font-style:normal;font-size:11px;color:var(--t2);margin-top:4px}
+#obj u{position:absolute;left:0;bottom:0;height:2px;background:var(--blue,#0a84ff);transition:width .3s}
+#helpBtn{position:absolute;right:14px;bottom:calc(env(safe-area-inset-bottom) + 14px);pointer-events:auto;cursor:pointer;background:#1c1c1eb8;backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:.5px solid #ffffff2b;padding:7px 12px;font-size:12px;font-weight:600;color:#fff}
+body.mobile #helpBtn{display:none}
+body.mobile #obj{left:auto;right:calc(env(safe-area-inset-right) + 10px);top:calc(env(safe-area-inset-top) + 8px);width:min(190px,34vw);font-size:11px;padding:6px 9px 8px}
+body.mobile #hud .goal{top:calc(env(safe-area-inset-top) + 92px)}
+body.view-other #obj{top:calc(env(safe-area-inset-top) + 64px)}
+#alert .dm{white-space:pre-line}
 </style></head><body>
 <canvas id="c"></canvas>
-<div id="hud" class="hidden"><div id="vig"></div><div id="tbar"></div><div class="top" id="top"></div><div class="goal" id="goal"></div><div class="hint" id="hint"></div><div class="cross"></div><div class="charge" id="charge"><i></i></div>
+<div id="hud" class="hidden"><div id="vig"></div><div id="tbar"></div><div class="top" id="top"></div><div class="goal" id="goal"></div><div class="hint" id="hint"></div><div id="obj" aria-live="polite"></div><div id="helpBtn" role="button" aria-label="Help">? Help (H)</div><div class="cross"></div><div class="charge" id="charge"><i></i></div>
 <svg id="arrow" viewBox="0 0 40 40"><path d="M20 4 34 34 20 27 6 34z" fill="#0a84ff" stroke="#fff" stroke-width="1.5"/></svg><div id="dist"></div><div id="beat"></div>
 <canvas id="minimap" width="300" height="300"></canvas><div class="toast" id="toast"></div><div id="compass"></div><div id="flash"></div><div id="fps"></div>
 <div id="stick"><i></i></div><div class="tbtn" id="tRun">Run</div><div class="tbtn" id="tJump">Jump</div><div class="tbtn" id="tAct">Act</div>
-<div id="tcol"><div class="tbtn" id="tMenu">☰</div><div class="tbtn" id="tGames">🎮</div><div class="tbtn" id="tTour">🎥</div><div class="tbtn" id="tPhoto">📷</div><div class="tbtn" id="tRetry">↻</div><div class="tbtn" id="tView">👁</div></div></div>
+<div id="tcol"><div class="tbtn" id="tMenu">☰</div><div class="tbtn" id="tGames">🎮</div><div class="tbtn" id="tHelp">?</div><div class="tbtn" id="tTour">🎥</div><div class="tbtn" id="tPhoto">📷</div><div class="tbtn" id="tRetry">↻</div><div class="tbtn" id="tView">👁</div></div></div>
 <div id="alert" class="hidden"></div><div id="scrim" class="hidden"></div><div id="sheet" class="hidden"></div><div id="banner"><span id="bannerText"></span><button id="bannerX">OK</button></div>
 <div id="tourui" class="hidden"><div class="bar top"></div><div class="bar bot"></div><div class="cap"><div class="tp" id="tourProg"></div><div class="tt" id="tourTitle"></div><div class="tx" id="tourText"></div></div><div class="tb"><button id="tourPrev" title="Previous stop (←)">‹ Back</button><button id="tourNext" title="Next stop (→)">Next ›</button><button id="tourExit" title="Exit tour (T or Esc)">Done</button></div></div>
 <div id="menu"></div><canvas id="snow" class="hidden"></canvas>

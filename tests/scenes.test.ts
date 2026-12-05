@@ -128,3 +128,25 @@ describe('mobile mode', () => {
     expect(tris / sample.length).toBeGreaterThan(32730); expect(draws / sample.length).toBeLessThan(40);
   }, 60000);
 });
+
+describe('player guidance', () => {
+  it('has a how-to card for every minigame', async () => {
+    const { HOWTO, howToText } = await import('../src/guide');
+    const { MINIGAME_INFO } = await import('../src/minigames');
+    for (const id of Object.keys(MINIGAME_INFO)) { expect(HOWTO[id as keyof typeof HOWTO], id).toBeTruthy(); expect(howToText(id as keyof typeof HOWTO, true).length).toBeGreaterThan(40); }
+  });
+  it('always picks a sensible next objective', async () => {
+    const { pickObjective } = await import('../src/guide');
+    const base = { mobile: false, sceneName: 'X', hasSanta: false, santaDone: false, games: [{ id: 'sled-run' as const, title: 'Sled Run', index: 0, stars: 0 }], giftsLeft: 5, goldenLeft: true, toured: false };
+    expect(pickObjective(base).kind).toBe('game');
+    expect(pickObjective({ ...base, hasSanta: true }).kind).toBe('santa');
+    expect(pickObjective({ ...base, games: [{ ...base.games[0], stars: 2 }] }).kind).toBe('gift');
+    expect(pickObjective({ ...base, games: [{ ...base.games[0], stars: 2 }], giftsLeft: 0 }).kind).toBe('golden');
+    expect(pickObjective({ ...base, games: [{ ...base.games[0], stars: 2 }], giftsLeft: 0, goldenLeft: false }).kind).toBe('tour');
+    expect(pickObjective({ ...base, games: [{ ...base.games[0], stars: 2 }], giftsLeft: 0, goldenLeft: false, toured: true }).kind).toBe('done');
+  });
+  it('gives more time to first-timers and after repeated fails', async () => {
+    const { assistScale } = await import('../src/guide');
+    expect(assistScale(false, 0)).toBeGreaterThan(assistScale(true, 0)); expect(assistScale(true, 3)).toBeGreaterThan(assistScale(true, 1)); expect(assistScale(true, 9)).toBe(assistScale(true, 3));
+  });
+});

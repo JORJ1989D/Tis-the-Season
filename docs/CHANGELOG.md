@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0 - Player guidance and final polish
+- Interactive 5-step tutorial (walk, look, collect a gift, switch view, start a minigame); Enter or a tap skips it, and it can be replayed from the help screen.
+- Always-visible objective card with the next best thing to do, a blue arrow and minimap marker toward it, and contextual lines near Santa, the golden gift, gifts and landmarks.
+- How-to-play card before each minigame's first run (goal, controls for keyboard or touch, scoring) with an unscored, extra-time practice round.
+- Result dialog after every minigame with stars, time, candy canes, a tip on failure, and Retry / Next / Keep exploring.
+- Balancing: a gentler very first game (+40% time), and +25% time per repeated failure of the same game (up to +75%).
+- Candy-cane rewards for tutorial, gifts, stars, Santa and the golden gift, shown in the HUD.
+- Help button (? on screen, H key) with goal, controls and every minigame's rules; idle nudges after 20 seconds of inactivity.
+
 ## 0.2.0: 100 improvements
 Each item below is implemented in the code. Many are small. Items 18 to 22 were fixes found by running the game in headless Chrome.
 
