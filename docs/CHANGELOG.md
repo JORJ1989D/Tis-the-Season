@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0 - Distinct minigames and the candy shop
+- Mutators from round 2: thick fog, ice patches (-4s), drifting targets, 20% less time, low gravity.
+- Rule changes: Ornament Hunt hides its arrow (Hot/Cold meter), Cocoa Run mugs wander with chain bonus time, Snowball Targets adds red decoys (-5s), Gift Delivery slows you while carrying.
+- Two new minigames: Light Match (repeat a pattern of pylons) and Light Builder (plant light trees on pads). 10 minigames in total.
+- Candy shop tab: spend candy canes on characters (10 each, first three per show are free), Sparkle Trail, Golden Aura, Finale Fireworks and placeable decorations (B place, N switch, Z undo; saved per display).
+- Phone HUD rearranged so the objective card and buttons do not overlap.
+
 ## 0.11.0 - Player guidance and final polish
 - Interactive 5-step tutorial (walk, look, collect a gift, switch view, start a minigame); Enter or a tap skips it, and it can be replayed from the help screen.
 - Always-visible objective card with the next best thing to do, a blue arrow and minimap marker toward it, and contextual lines near Santa, the golden gift, gifts and landmarks.

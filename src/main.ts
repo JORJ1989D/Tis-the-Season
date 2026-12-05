@@ -14,15 +14,17 @@ import { LightField } from './lights';
 import { QUALITY, QUALITIES, stepDown } from './quality';
 import { load, save, reset, defaults, totalStars, exportSave, importSave, type SaveData, type Quality } from './save';
 import { Bursts } from './fx';
+import { glowTexture } from './textures';
 import { Tour } from './tour';
 import { Cast, VIEW_LABEL } from './cast';
 import { CHARACTERS, SHOWS, type Show } from './characters';
 import { mulberry32 } from './rng';
+import { ITEMS, CHAR_PRICE, DECOR_TYPES, DECOR_NAME, MAX_PLACED, ownsChar, ownsDecor, buy, makeDecor, type DecorType } from './shop';
 import { HOWTO, howToText, TUTORIAL, pickObjective, CANDY, assistScale, type Objective } from './guide';
 import { ACHIEVEMENTS, newlyUnlocked } from './achievements';
 
 const scenes = scenesJson as unknown as SceneDef[];
-let data: SaveData = load();
+let data: SaveData = load(); if (!ownsChar(data, data.settings.avatar)) data.owned.push(data.settings.avatar);
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const canvas = $<HTMLCanvasElement>('c'), menu = $('menu'), hud = $('hud'), topEl = $('top'), goalEl = $('goal'), hintEl = $('hint'), toastEl = $('toast'), overlay = $('overlay'), overlayBox = $('overlayBox');
@@ -99,7 +101,7 @@ function updateObjective() {
   if (tour || paused) { el.style.display = 'none'; return; }
   const giftsVis = w.gifts.filter(g => g.visible).map(g => g.position);
   if (active) { if (!mobile) { el.style.display = 'none'; return; } label = (practice ? 'PRACTICE · ' : '') + active.title.toUpperCase(); text = active.hint; }
-  else if (tut) { const st = TUTORIAL[tut.step]; label = `TUTORIAL ${tut.step + 1}/${TUTORIAL.length}`; text = st.text(mobile); pct = tut.step / TUTORIAL.length; sub = mobile ? 'Tap here to skip' : 'Press Enter to skip'; if (st.key === 'gift') objTargets = giftsVis; }
+  else if (tut) { const st = TUTORIAL[tut.step]; label = `TUTORIAL ${tut.step + 1}/${TUTORIAL.length}`; text = st.text(mobile); pct = tut.step / TUTORIAL.length; sub = mobile ? '' : 'Press Enter to skip'; if (st.key === 'gift') objTargets = giftsVis; }
   else { const o = currentObjective(); text = o.text; if (o.kind === 'santa' && w.santa) objTargets = [new THREE.Vector3(w.santa.x, 0, w.santa.z)]; else if (o.kind === 'gift') objTargets = giftsVis; else if (o.kind === 'golden') objTargets = [w.golden.position];
     const P = player.pos; const near = (v: { x: number; z: number }) => Math.hypot(v.x - P.x, v.z - P.z);
     if (w.santa && !santaDone && near(w.santa) < 16) sub = '🎅 Walk up to Santa to get a candy cane'; else if (w.golden.visible && near(w.golden.position) < 28) sub = '✨ The golden gift is very close'; else if (giftsVis.some(g => near(g) < 12)) sub = '🎁 A gift is just nearby';
@@ -113,6 +115,34 @@ function showHowTo(i: number) {
   modal(MINIGAME_INFO[id].title, howToText(id, mobile), [{ label: 'Practice (no stars)', cb: () => { markHow(id); startMinigame(i, { skipHow: true, practice: true }); } }, { label: 'Not now' }, { label: 'Start', cb: () => { markHow(id); startMinigame(i, { skipHow: true }); } }]);
 }
 const markHow = (id: string) => { if (!data.seenHow.includes(id)) { data.seenHow.push(id); save(data); } };
+
+// ---- decorations and effects bought with candy canes ----
+let placedObjs: THREE.Object3D[] = [], trailT = 0, fwT = 0, aura: THREE.Sprite | null = null;
+function addPlaced(p: { t: string; x: number; z: number; r: number }) { if (!world) return; const o = makeDecor(p.t as DecorType); o.position.set(p.x, 0, p.z); o.rotation.y = p.r; o.userData.star = p.t === 'star'; world.scene.add(o); placedObjs.push(o); }
+function buildPlaced() { placedObjs = []; aura = null; for (const p of data.placed[def!.id] ?? []) addPlaced(p); }
+function placeDecor() {
+  if (!world || !def || tour) return; const t = data.decorSel as DecorType; if (!ownsDecor(data, t)) { toast('Unlock decorations in the 🍬 Shop first'); return; }
+  const list = (data.placed[def.id] ??= []); if (list.length >= MAX_PLACED) { toast(`Limit reached: ${MAX_PLACED} decorations per display. Press Z to undo one.`); return; }
+  const d = player.dir(); const h = Math.hypot(d.x, d.z) || 1; const x = player.pos.x + (d.x / h) * 3, z = player.pos.z + (d.z / h) * 3;
+  if (Math.abs(x) > world.size - 3 || Math.abs(z) > world.size - 3 || world.obstacles.some(o => Math.abs(x - o.x) < o.hw + 1 && Math.abs(z - o.z) < o.hd + 1)) { toast('No room to place that here'); music.sfx('miss'); return; }
+  const p = { t, x, z, r: Math.random() * 6.28 }; list.push(p); addPlaced(p); bursts?.burst(new THREE.Vector3(x, 1.5, z), 0xffe066); music.sfx('pickup'); save(data); toast(`${DECOR_NAME[t]} placed (${list.length}/${MAX_PLACED})`, 1600);
+}
+function undoDecor() { const list = data.placed[def?.id ?? '']; if (!world || !list?.length) { toast('Nothing to undo'); return; } list.pop(); const o = placedObjs.pop(); if (o) { world.scene.remove(o); } save(data); toast('Removed the last decoration', 1500); }
+function cycleDecor() { const own = DECOR_TYPES.filter(t => ownsDecor(data, t)); if (!own.length) { toast('Unlock decorations in the 🍬 Shop first'); return; } const i = own.indexOf(data.decorSel as DecorType); data.decorSel = own[(i + 1) % own.length]; save(data); toast(`Decoration: ${DECOR_NAME[data.decorSel as DecorType]}`, 1500); }
+function decorSheet() {
+  if (!def) return; const sheet = $('sheet'), scrim = $('scrim'); const close = () => { sheet.classList.add('hidden'); scrim.classList.add('hidden'); }; const own = DECOR_TYPES.filter(t => ownsDecor(data, t));
+  if (!own.length) { toast('Unlock decorations in the 🍬 Shop (☰ menu) first', 2800); return; }
+  sheet.innerHTML = `<div class="grp"><div class="ttl">Decorations in ${esc(def.name)}</div><button data-a="place">Place ${DECOR_NAME[data.decorSel as DecorType]}</button>${own.map(t => `<button data-a="sel:${t}">${t === data.decorSel ? '✔ ' : ''}Use ${DECOR_NAME[t]}</button>`).join('')}<button data-a="undo">Undo last</button></div><div class="grp cancel"><button data-a="x">Cancel</button></div>`;
+  sheet.classList.remove('hidden'); scrim.classList.remove('hidden'); scrim.onclick = close;
+  sheet.querySelectorAll<HTMLElement>('button').forEach(b => (b.onclick = () => { const a = b.dataset.a!; close(); if (a === 'place') placeDecor(); else if (a === 'undo') undoDecor(); else if (a.startsWith('sel:')) { data.decorSel = a.slice(4); save(data); toast(`Decoration: ${DECOR_NAME[data.decorSel as DecorType]}`, 1500); } }));
+}
+function effectsTick(dt: number, now: number) {
+  if (!world || !bursts) return; const fx = data.fx; const P = player.pos;
+  for (const o of placedObjs) if (o.userData.star) { const f = o.getObjectByName('float'); if (f) { f.position.y = 2.6 + Math.sin(now / 600 + o.position.x) * 0.25; f.rotation.y += dt; } }
+  if (fx.includes('fx-trail') && player.speed > 0 && P.y < 1.9) { trailT -= dt; if (trailT <= 0) { trailT = 0.12; bursts.burst(new THREE.Vector3(P.x, 0.3, P.z), [0xfff1a8, 0xff9ad5, 0x9ad5ff][Math.floor(Math.random() * 3)], 5); } }
+  if (fx.includes('fx-fireworks') && now < finaleUntil) { fwT -= dt; if (fwT <= 0) { fwT = 0.55; const a = Math.random() * 6.28; bursts.burst(new THREE.Vector3(P.x + Math.cos(a) * 32, 26 + Math.random() * 16, P.z + Math.sin(a) * 32), [0xff4455, 0xffd34a, 0x66ccff, 0xff8cff, 0x7dff9a][Math.floor(Math.random() * 5)], 90); } }
+  if (fx.includes('fx-aura')) { if (!aura) { aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffd36b, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 })); aura.scale.setScalar(3.4); world.scene.add(aura); } aura.visible = cast.view !== 'first'; aura.position.set(P.x, 0.9, P.z); } else if (aura) { world.scene.remove(aura); aura = null; }
+}
 
 // ---- scene lifecycle ----
 const TIPS = ['Tip: press V (or the 👁 button) for third person and drone view.', 'Tip: press T for an automated tour of the landmarks.', 'Tip: open the Characters tab to walk around as your favorite character.', 'Tip: collect gifts for stars, and find the golden gift in every display.', 'Tip: lower the graphics mode in Settings if the game feels slow.', 'Tip: tap the 🎮 button for minigames on a phone.'];
@@ -128,7 +158,7 @@ function startScene(s: SceneDef, opts: { tour?: boolean } = {}) {
       giftsRound = new Set(data.giftsFound[s.id] ?? []); world.gifts.forEach((g, i) => { g.visible = !giftsRound.has(i); }); world.golden.visible = !data.goldenFound.includes(s.id);
       cast.npcs = []; { const dq: Record<Quality, number> = { potato: 0.15, low: 0.3, medium: 0.55, high: 0.8, ultra: 1, supercomputer: 1 }; cast.detail = Math.min(dq[quality], mobile ? 0.55 : 1); cast.avatarDetail = Math.max(cast.detail, mobile ? 0.55 : quality === 'potato' || quality === 'low' ? 0.55 : 1); } cast.view = data.settings.defaultView; cast.attach(world.scene, data.settings.avatar); document.body.classList.toggle('view-other', cast.view !== 'first'); castRand = mulberry32(s.seed + 5); cast.populate(world.scene, world.obstacles, world.size, Math.min(QUALITY[quality].npcs, mobile ? 6 : 99), castRand);
       resize(); overlay.classList.add('hidden'); hud.classList.remove('hidden'); paused = false; player.lock(); void wakeLock();
-      data.last = s.id; data.stats.visits[s.id] = (data.stats.visits[s.id] ?? 0) + 1; save(data); history.replaceState(null, '', '#' + s.id); document.title = `${s.name} – OneShotD`;
+      buildPlaced(); data.last = s.id; data.stats.visits[s.id] = (data.stats.visits[s.id] ?? 0) + 1; save(data); history.replaceState(null, '', '#' + s.id); document.title = `${s.name} – OneShotD`;
       if (opts.tour) beginTour(); else { toast(`${s.name} — ${s.place}`); if (!data.tutorialDone) startTutorial(); }
       checkAchievements();
     } catch (e) { fatal(String((e as Error).message)); }
@@ -185,6 +215,9 @@ addEventListener('keydown', e => {
   if (!world || paused) return;
   if (tour) { if (e.code === 'KeyT' || e.code === 'KeyQ') endTour(false); else if (e.code === 'ArrowRight' || e.code === 'KeyN') tour.next(); else if (e.code === 'ArrowLeft' || e.code === 'KeyB') tour.prev(); return; }
   if (e.code === 'KeyV') { cycleView(); return; }
+  if (e.code === 'KeyB') { placeDecor(); return; }
+  if (e.code === 'KeyN') { cycleDecor(); return; }
+  if (e.code === 'KeyZ') { undoDecor(); return; }
   if (e.code === 'KeyT') { beginTour(); return; }
   if (e.code === 'Space') { e.preventDefault(); active?.press?.('Space'); }
   if (e.code.startsWith('Digit')) { const n = Number(e.code.slice(5)); if (n === 0) { active?.dispose(); active = null; toast('Free exploration'); } else startMinigame(n - 1); }
@@ -222,7 +255,7 @@ addEventListener('pagehide', () => save(data));
   hold('tJump', () => player.keys.add('Space'), () => player.keys.delete('Space'));
   hold('tAct', () => { active?.press?.('Space'); chargeStart(); }, () => chargeRelease());
   const tap = (id: string, f: () => void) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); f(); });
-  tap('tView', () => cycleView()); tap('tMenu', () => showMenu(true)); tap('tPhoto', () => takePhoto()); tap('tRetry', () => { if (active && def) startMinigame(def.minigames.indexOf(active.id)); }); tap('tGames', () => openSheet()); tap('tHelp', () => help());
+  tap('tView', () => cycleView()); tap('tMenu', () => showMenu(true)); tap('tPhoto', () => takePhoto()); tap('tRetry', () => { if (active && def) startMinigame(def.minigames.indexOf(active.id)); }); tap('tGames', () => openSheet()); tap('tHelp', () => help()); tap('tDecor', () => decorSheet());
   document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('gesturechange', e => e.preventDefault());
   document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
   addEventListener('contextmenu', e => { if (mobile) e.preventDefault(); });
@@ -243,8 +276,8 @@ for (const ev of ['orientationchange']) addEventListener(ev, () => setTimeout(re
 
 // ---- menu ----
 const EMOJI: Record<string, string> = { farm: '🚜', tree: '🎄', street: '🏘️', market: '🛍️', garden: '🌲', zoo: '🦌', drive: '🚗', tower: '🗼', village: '🏡', square: '⛲', water: '⛵', castle: '🏰' };
-const APP_VERSION = '0.11.0';
-type TabId = 'tours' | 'people' | 'awards' | 'settings';
+const APP_VERSION = '0.12.0';
+type TabId = 'tours' | 'people' | 'shop' | 'awards' | 'settings';
 const tabScroll: Record<string, number> = {}; let currentTab: TabId = 'tours';
 const QDESC = (q: Quality) => { const c = QUALITY[q]; return `${c.label}: up to ${c.bulbCap.toLocaleString()} bulbs drawn, ${c.shadowMap ? 'shadows ' + c.shadowMap + 'px' : 'no shadows'}, ${c.bloom ? 'glow bloom' : 'no bloom'}, ${c.npcs} wandering characters, ${Math.round(c.pixelRatio * 100)}% resolution.`; };
 function showMenu(resume: boolean) {
@@ -257,8 +290,8 @@ function showMenu(resume: boolean) {
   const rowSel = (id: string, label: string, opts: string[], cur: string) => `<div class="row"><span class="lab">${label}</span><select id="${id}" aria-label="${label}">${sel(opts, cur)}</select></div>`;
   const rowRange = (id: string, label: string, min: number, max: number, step: number, v: number, unit = '') => `<div class="row"><span class="lab">${label}</span><span class="val" id="${id}-v">${v}${unit}</span><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${v}" aria-label="${label}"/></div>`;
   const foot = (t: string, id = '') => `<div class="foot" ${id ? `id="${id}"` : ''}>${t}</div>`;
-  const tabs: { id: TabId; label: string; icon: string }[] = [{ id: 'tours', label: 'Tours', icon: '🎄' }, { id: 'people', label: 'Characters', icon: '🎭' }, { id: 'awards', label: 'Awards', icon: '🏆' }, { id: 'settings', label: 'Settings', icon: '⚙️' }];
-  const TITLE: Record<TabId, string> = { tours: 'Light Tours', people: 'Characters', awards: 'Awards', settings: 'Settings' };
+  const tabs: { id: TabId; label: string; icon: string }[] = [{ id: 'tours', label: 'Tours', icon: '🎄' }, { id: 'people', label: 'Characters', icon: '🎭' }, { id: 'shop', label: 'Shop', icon: '🍬' }, { id: 'awards', label: 'Awards', icon: '🏆' }, { id: 'settings', label: 'Settings', icon: '⚙️' }];
+  const TITLE: Record<TabId, string> = { tours: 'Light Tours', people: 'Characters', shop: 'Candy Shop', awards: 'Awards', settings: 'Settings' };
   const lastScene = scenes.find(s => s.id === data.last); const curChar = CHARACTERS.find(c => c.id === S.avatar) ?? CHARACTERS[0];
   menu.innerHTML = `<div class="nav" id="nav"><div class="status"><span>OneShotD</span><span class="grab"></span><span id="clock"></span></div><div class="inline" id="inlineTitle">${TITLE[currentTab]}</div><h1 id="bigTitle">${TITLE[currentTab]}</h1><div class="sub" id="summary"></div><div class="prog"><i id="progBar"></i></div></div>
   <div class="wrap">
@@ -278,6 +311,11 @@ function showMenu(resume: boolean) {
    <div class="chips" id="showChips">${(Object.keys(SHOWS) as Show[]).map(k => `<button class="chip ${k === chShow ? 'on' : ''}" data-show="${k}">${SHOWS[k].replace(/ \(1964\)/, '')} · ${CHARACTERS.filter(c => c.show === k).length}</button>`).join('')}</div>
    <div class="hdr" id="chHdr">Characters</div><div class="group" id="chars" role="list"></div>
    ${foot('Press V (or the 👁 button on a phone) to cycle first person, third person and drone view. These are stylized low-poly tributes built from public descriptions.')}
+  </section>
+  <section class="tab hidden" id="tab-shop" role="tabpanel">
+   <div class="hdr">Your candy canes</div><div class="group"><div class="row static"><span class="lab">🍬 Balance</span><span class="val" id="candyBal"></span></div></div>${foot('Earn candy canes from the tutorial, gifts, stars, Santa and golden gifts. Characters unlock in the Characters tab for ' + CHAR_PRICE + ' 🍬 each.')}
+   <div class="hdr">Light-show effects</div><div class="group" id="shopFx"></div>
+   <div class="hdr">Decorations</div><div class="group" id="shopDecor"></div>${foot('Press B to place the selected decoration in a display, N to switch type, Z to undo. On a phone, tap 🎄. Decorations are saved per display.')}
   </section>
   <section class="tab hidden" id="tab-awards" role="tabpanel">
    <div class="statgrid" id="stats"></div>
@@ -310,17 +348,27 @@ function showMenu(resume: boolean) {
     grid.querySelectorAll<HTMLElement>('.fav').forEach(b => (b.onclick = e => { e.stopPropagation(); haptic(6); const id = b.dataset.fav!; data.favorites = data.favorites.includes(id) ? data.favorites.filter(x => x !== id) : [...data.favorites, id]; save(data); renderGrid(); }));
     document.getElementById('resetFilters')?.addEventListener('click', () => { q = ''; region = 'All'; status = 'all'; ($('q') as HTMLInputElement).value = ''; menu.querySelectorAll('#regChips .chip').forEach(x => x.classList.toggle('on', (x as HTMLElement).dataset.reg === 'All')); menu.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', (x as HTMLElement).dataset.st === 'all')); renderGrid(); });
     const regs = regions.slice(1).map(r => `${r} ${scenes.filter(s => s.region === r && sceneDone(s)).length}/${scenes.filter(s => s.region === r).length}`).join(' · ');
-    $('summary').textContent = currentTab === 'tours' ? `${scenes.length} displays · ★ ${totalStars(data)} · ${doneCount()} complete · ${regs}` : currentTab === 'people' ? `${CHARACTERS.length} characters across ${Object.keys(SHOWS).length - 1} shows` : currentTab === 'awards' ? `${data.achievements.length}/${ACHIEVEMENTS.length} achievements · ★ ${totalStars(data)}` : `Version ${APP_VERSION}`; ($('progBar') as HTMLElement).style.width = `${doneCount() / scenes.length * 100}%`;
+    $('summary').textContent = currentTab === 'tours' ? `${scenes.length} displays · ★ ${totalStars(data)} · ${doneCount()} complete · ${regs}` : currentTab === 'people' ? `${CHARACTERS.filter(c => ownsChar(data, c.id)).length}/${CHARACTERS.length} unlocked · 🍬 ${data.stats.candy}` : currentTab === 'shop' ? `🍬 ${data.stats.candy} candy canes`  : currentTab === 'awards' ? `${data.achievements.length}/${ACHIEVEMENTS.length} achievements · ★ ${totalStars(data)}` : `Version ${APP_VERSION}`; ($('progBar') as HTMLElement).style.width = `${doneCount() / scenes.length * 100}%`;
     $('ach').innerHTML = ACHIEVEMENTS.map(a => { const got = data.achievements.includes(a.id); return `<div class="row static ${got ? '' : 'locked'}"><span class="ico sm">${got ? '🏆' : '🔒'}</span><div class="rt"><div class="rn">${a.name}</div><div class="rs">${a.desc}</div></div>${got ? '<b class="ok">Unlocked</b>' : ''}</div>`; }).join('');
     $('achHdr').textContent = `Achievements · ${data.achievements.length}/${ACHIEVEMENTS.length}`;
     $('stats').innerHTML = [['⏱', 'Play time', fmt(data.stats.playSeconds)], ['🏁', 'Minigames won', data.stats.minigamesWon], ['🎁', 'Gifts found', data.stats.gifts], ['🌟', 'Golden gifts', data.stats.golden], ['🗺️', 'Displays visited', Object.keys(data.stats.visits).length], ['📷', 'Photos', data.stats.photos]].map(([i, k, vv]) => `<div class="stat"><div class="si">${i}</div><div class="sv">${vv}</div><div class="sk">${k}</div></div>`).join('');
   };
   renderGrid();
+  const purchase = (key: string, name: string, price: number, after: () => void) => {
+    if (data.stats.candy < price) { alertBox('Not enough candy canes', `${name} costs ${price} 🍬 and you have ${data.stats.candy}. Earn more from gifts, minigame stars, Santa and golden gifts.`, [{ label: 'OK' }]); return; }
+    alertBox(`Unlock ${name}?`, `This costs ${price} 🍬. You have ${data.stats.candy}.`, [{ label: 'Cancel' }, { label: `Buy for ${price} 🍬`, cb: () => { if (key.startsWith('character:')) { data.stats.candy -= price; data.owned.push(key.slice(10)); } else buy(data, key, price); save(data); haptic(20); music.sfx('win'); toast(`🍬 Unlocked ${name}!`, 2500); after(); renderShop(); $('summary').textContent = currentTab === 'shop' ? `🍬 ${data.stats.candy} candy canes` : $('summary').textContent; } }]);
+  };
+  const renderShop = () => {
+    const bal = document.getElementById('candyBal'); if (!bal) return; bal.textContent = String(data.stats.candy);
+    const row = (it: (typeof ITEMS)[number]) => { const own = data.owned.includes(it.id); const state = it.kind === 'fx' ? (data.fx.includes(it.id) ? '<b class="ok">On</b>' : '<span class="val">Off</span>') : data.decorSel === it.id.slice(6) ? '<b class="ok">Selected</b>' : '<span class="val">Owned</span>'; return `<div class="row ${own ? '' : 'locked'}" tabindex="0" data-item="${it.id}"><div class="ico sm">${it.icon}</div><div class="rt"><div class="rn">${it.name}</div><div class="rs wrap2">${it.desc}</div></div>${own ? state : `<b class="price">${it.price} 🍬</b>`}</div>`; };
+    $('shopFx').innerHTML = ITEMS.filter(i => i.kind === 'fx').map(row).join(''); $('shopDecor').innerHTML = ITEMS.filter(i => i.kind === 'decor').map(row).join('');
+    menu.querySelectorAll<HTMLElement>('[data-item]').forEach(r => { const it = ITEMS.find(x => x.id === r.dataset.item)!; const act = () => { haptic(8); if (!data.owned.includes(it.id)) { purchase(it.id, it.name, it.price, () => { if (it.kind === 'fx') data.fx.push(it.id); else data.decorSel = it.id.slice(6); save(data); }); return; } if (it.kind === 'fx') { data.fx = data.fx.includes(it.id) ? data.fx.filter(x => x !== it.id) : [...data.fx, it.id]; } else data.decorSel = it.id.slice(6); save(data); renderShop(); }; r.onclick = act; r.onkeydown = e => { if ((e as KeyboardEvent).key === 'Enter') act(); }; });
+  };
   const chars = $('chars'); const renderChars = () => {
     const list = CHARACTERS.filter(c => (cq ? (c.name + ' ' + c.about + ' ' + SHOWS[c.show]).toLowerCase().includes(cq.toLowerCase()) : c.show === chShow));
     $('chHdr').textContent = cq ? `${list.length} results` : `${SHOWS[chShow]} · ${list.length}`;
-    chars.innerHTML = list.map(c => `<div class="row" role="listitem" tabindex="0" data-ch="${c.id}" aria-selected="${c.id === data.settings.avatar}"><div class="ico" style="background:${showHue[c.show]}">${c.id === data.settings.avatar ? '✓' : '🎭'}</div><div class="rt"><div class="rn">${esc(c.name)}</div><div class="rs wrap2">${esc(c.about)}</div></div>${c.id === data.settings.avatar ? '<b class="ok">Selected</b>' : '<span class="chev">›</span>'}</div>`).join('') || `<div class="empty"><div class="eico">🎭</div><div class="rn">No characters found</div></div>`;
-    chars.querySelectorAll<HTMLElement>('[data-ch]').forEach(r => { const pick = () => { haptic(); setAvatar(r.dataset.ch!); renderChars(); }; r.onclick = pick; r.onkeydown = e => { if ((e as KeyboardEvent).key === 'Enter') pick(); }; });
+    chars.innerHTML = list.map(c => { const own = ownsChar(data, c.id); return `<div class="row ${own ? '' : 'locked'}" role="listitem" tabindex="0" data-ch="${c.id}" aria-selected="${c.id === data.settings.avatar}"><div class="ico" style="background:${showHue[c.show]}">${c.id === data.settings.avatar ? '✓' : own ? '🎭' : '🔒'}</div><div class="rt"><div class="rn">${esc(c.name)}</div><div class="rs wrap2">${esc(c.about)}</div></div>${c.id === data.settings.avatar ? '<b class="ok">Selected</b>' : own ? '<span class="chev">›</span>' : `<b class="price">${CHAR_PRICE} 🍬</b>`}</div>`; }).join('') || `<div class="empty"><div class="eico">🎭</div><div class="rn">No characters found</div></div>`;
+    chars.querySelectorAll<HTMLElement>('[data-ch]').forEach(r => { const pick = () => { haptic(); const cid = r.dataset.ch!; const ch = CHARACTERS.find(x => x.id === cid)!; if (!ownsChar(data, cid)) { purchase(`character:${cid}`, ch.name, CHAR_PRICE, () => { setAvatar(cid); renderChars(); }); return; } setAvatar(cid); renderChars(); }; r.onclick = pick; r.onkeydown = e => { if ((e as KeyboardEvent).key === 'Enter') pick(); }; });
   };
   const setAvatar = (id: string) => { data.settings.avatar = id; save(data); if (world) cast.setAvatar(id); const c = CHARACTERS.find(x => x.id === id)!; $('curName').textContent = c.name; $('curAbout').textContent = SHOWS[c.show]; };
   renderChars();
@@ -329,7 +377,7 @@ function showMenu(resume: boolean) {
   const bindRange = (id: string, unit: string, f: (n: number) => void) => on(id, 'input', e => { const n = Number(v(e)); f(n); $(id + '-v').textContent = `${n}${unit}`; sv(); });
   const bindSw = (id: string, f: (b: boolean) => void) => on(id, 'change', e => { haptic(6); f(ck(e)); sv(); });
   // tabs
-  const showTab = (t: TabId, anim = true) => { tabScroll[currentTab] = menu.scrollTop; currentTab = t; menu.querySelectorAll<HTMLElement>('.tab').forEach(x => { const on2 = x.id === 'tab-' + t; x.classList.toggle('hidden', !on2); if (on2 && anim) { x.classList.remove('fade'); void x.offsetWidth; x.classList.add('fade'); } }); menu.querySelectorAll<HTMLElement>('#tabbar button').forEach(b => { const on2 = b.dataset.tab === t; b.classList.toggle('on', on2); b.setAttribute('aria-selected', String(on2)); }); $('bigTitle').textContent = TITLE[t]; $('inlineTitle').textContent = TITLE[t]; menu.scrollTop = tabScroll[t] ?? 0; renderGrid(); onScroll(); };
+  const showTab = (t: TabId, anim = true) => { tabScroll[currentTab] = menu.scrollTop; currentTab = t; menu.querySelectorAll<HTMLElement>('.tab').forEach(x => { const on2 = x.id === 'tab-' + t; x.classList.toggle('hidden', !on2); if (on2 && anim) { x.classList.remove('fade'); void x.offsetWidth; x.classList.add('fade'); } }); menu.querySelectorAll<HTMLElement>('#tabbar button').forEach(b => { const on2 = b.dataset.tab === t; b.classList.toggle('on', on2); b.setAttribute('aria-selected', String(on2)); }); $('bigTitle').textContent = TITLE[t]; $('inlineTitle').textContent = TITLE[t]; menu.scrollTop = tabScroll[t] ?? 0; renderGrid(); renderShop(); onScroll(); };
   const onScroll = () => $('nav').classList.toggle('small', menu.scrollTop > 46);
   menu.onscroll = onScroll; $('inlineTitle').onclick = $('bigTitle').onclick = () => menu.scrollTo({ top: 0, behavior: data.settings.reducedMotion ? 'auto' : 'smooth' });
   menu.querySelectorAll<HTMLElement>('#tabbar button').forEach(b => (b.onclick = () => { haptic(6); showTab(b.dataset.tab as TabId); }));
@@ -341,7 +389,7 @@ function showMenu(resume: boolean) {
   menu.querySelectorAll<HTMLElement>('#seg button').forEach(b => (b.onclick = () => { haptic(6); status = b.dataset.st!; menu.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', x === b)); renderGrid(); }));
   menu.querySelectorAll<HTMLElement>('#regChips .chip').forEach(b => (b.onclick = () => { haptic(6); region = b.dataset.reg!; menu.querySelectorAll('#regChips .chip').forEach(x => x.classList.toggle('on', x === b)); renderGrid(); }));
   menu.querySelectorAll<HTMLElement>('#showChips .chip').forEach(b => (b.onclick = () => { haptic(6); chShow = b.dataset.show as Show; cq = ''; ($('cq') as HTMLInputElement).value = ''; $('cqclr').classList.add('hidden'); menu.querySelectorAll('#showChips .chip').forEach(x => x.classList.toggle('on', x === b)); renderChars(); }));
-  on('randChar', 'click', () => { const c = CHARACTERS[Math.floor(Math.random() * CHARACTERS.length)]; chShow = c.show; setAvatar(c.id); menu.querySelectorAll('#showChips .chip').forEach(x => x.classList.toggle('on', (x as HTMLElement).dataset.show === c.show)); toast(`You are now ${c.name}`, 2200); renderChars(); });
+  on('randChar', 'click', () => { const own = CHARACTERS.filter(x => ownsChar(data, x.id)); const c = own[Math.floor(Math.random() * own.length)]; chShow = c.show; setAvatar(c.id); menu.querySelectorAll('#showChips .chip').forEach(x => x.classList.toggle('on', (x as HTMLElement).dataset.show === c.show)); toast(`You are now ${c.name}`, 2200); renderChars(); });
   // settings
   on('qual', 'change', e => { S.quality = v(e) as Quality; $('qfoot').textContent = QDESC(S.quality); sv(); }); on('dif', 'change', e => { S.difficulty = v(e) as 'easy'; sv(); }); on('mob', 'change', e => { S.mobile = v(e) as 'auto'; sv(); }); on('dview', 'change', e => { S.defaultView = v(e) as 'first'; sv(); });
   bindRange('vol', '', n => (S.volume = n)); bindRange('sens', '×', n => (S.sensitivity = n)); bindRange('fov', '°', n => (S.fov = n)); bindRange('hs', '×', n => (S.hudScale = n));
@@ -396,7 +444,7 @@ function frame(now: number) {
     world.gifts.forEach((g, i) => { if (g.visible && Math.hypot(g.position.x - player.pos.x, g.position.z - player.pos.z) < 1.7) { g.visible = false; bursts?.burst(g.position, 0xff7eb6); giftsRound.add(i); data.giftsFound[def!.id] = [...giftsRound]; data.stats.gifts++; addCandy(CANDY.gift); music.sfx('pickup'); toast(`🎁 Gift ${giftsRound.size}/20 · +${CANDY.gift} 🍬`); if (giftsRound.size === 20) toast('All gifts found here! Look for the golden one 🌟', 3500); checkAchievements(); } });
     if (world.golden.visible && Math.hypot(world.golden.position.x - player.pos.x, world.golden.position.z - player.pos.z) < 2.2) { world.golden.visible = false; bursts?.burst(world.golden.position, 0xffd700, 60); data.goldenFound.push(def.id); data.stats.golden++; addCandy(CANDY.golden); music.sfx('win'); toast(`🌟 Golden gift found! +${CANDY.golden} 🍬`, 3000); checkAchievements(); }
     if (active) { active.update(dt); if (active.done) finishMinigame(); }
-    tutorialTick(); objTimer -= dt; if (objTimer <= 0) { objTimer = 0.25; updateObjective(); }
+    tutorialTick(); effectsTick(dt, now); objTimer -= dt; if (objTimer <= 0) { objTimer = 0.25; updateObjective(); }
     if (player.pos.distanceTo(lastPos) > 0.05) { idleT = 0; lastPos.copy(player.pos); } else idleT += dt; nudgeCool -= dt;
     if (idleT > (active ? 28 : 20) && nudgeCool <= 0) { nudgeCool = 60; idleT = 0; toast(active ? `💡 ${active.hint}` : `💡 ${tut ? TUTORIAL[tut.step].text(mobile) : currentObjective().text}`, 4500); }
     }
