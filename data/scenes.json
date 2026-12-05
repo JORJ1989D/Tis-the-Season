@@ -25,7 +25,8 @@
       "snowball-targets",
       "light-sync",
       "gift-delivery",
-      "photo-quest"
+      "photo-quest",
+      "light-builder"
     ]
   },
   {
@@ -81,8 +82,8 @@
     "minigames": [
       "gift-delivery",
       "cocoa-run",
-      "snowball-targets",
-      "wire-untangle"
+      "light-builder",
+      "light-sync"
     ]
   },
   {
@@ -109,8 +110,8 @@
     "minigames": [
       "cocoa-run",
       "photo-quest",
-      "ornament-hunt",
-      "snowball-targets"
+      "light-match",
+      "light-builder"
     ]
   },
   {
@@ -135,11 +136,11 @@
     "bpm": 129,
     "difficulty": 1,
     "minigames": [
-      "snowball-targets",
-      "wire-untangle",
-      "photo-quest",
+      "light-builder",
       "light-sync",
-      "sled-run"
+      "sled-run",
+      "light-match",
+      "snowball-targets"
     ]
   },
   {
@@ -164,10 +165,10 @@
     "bpm": 136,
     "difficulty": 1,
     "minigames": [
+      "light-sync",
+      "gift-delivery",
       "wire-untangle",
-      "sled-run",
-      "cocoa-run",
-      "photo-quest"
+      "sled-run"
     ]
   },
   {
@@ -192,10 +193,10 @@
     "bpm": 143,
     "difficulty": 1,
     "minigames": [
-      "photo-quest",
-      "light-sync",
       "sled-run",
-      "ornament-hunt"
+      "light-match",
+      "snowball-targets",
+      "wire-untangle"
     ]
   },
   {
@@ -220,11 +221,11 @@
     "bpm": 110,
     "difficulty": 1,
     "minigames": [
-      "light-sync",
-      "gift-delivery",
-      "wire-untangle",
-      "sled-run",
-      "cocoa-run"
+      "light-match",
+      "light-builder",
+      "ornament-hunt",
+      "snowball-targets",
+      "light-sync"
     ]
   },
   {
@@ -249,10 +250,10 @@
     "bpm": 117,
     "difficulty": 1,
     "minigames": [
-      "sled-run",
-      "ornament-hunt",
-      "gift-delivery",
-      "cocoa-run"
+      "snowball-targets",
+      "wire-untangle",
+      "photo-quest",
+      "ornament-hunt"
     ]
   },
   {
@@ -277,10 +278,10 @@
     "bpm": 124,
     "difficulty": 1,
     "minigames": [
-      "ornament-hunt",
-      "snowball-targets",
-      "light-sync",
-      "gift-delivery"
+      "wire-untangle",
+      "sled-run",
+      "cocoa-run",
+      "photo-quest"
     ]
   },
   {
@@ -305,11 +306,11 @@
     "bpm": 131,
     "difficulty": 1,
     "minigames": [
+      "photo-quest",
+      "ornament-hunt",
       "gift-delivery",
       "cocoa-run",
-      "snowball-targets",
-      "wire-untangle",
-      "photo-quest"
+      "light-builder"
     ]
   },
   {
@@ -334,10 +335,10 @@
     "bpm": 138,
     "difficulty": 1,
     "minigames": [
-      "cocoa-run",
-      "photo-quest",
       "ornament-hunt",
-      "snowball-targets"
+      "snowball-targets",
+      "light-sync",
+      "gift-delivery"
     ]
   },
   {
@@ -362,9 +363,9 @@
     "bpm": 145,
     "difficulty": 1,
     "minigames": [
-      "snowball-targets",
-      "wire-untangle",
-      "photo-quest",
+      "gift-delivery",
+      "cocoa-run",
+      "light-builder",
       "light-sync"
     ]
   },
@@ -390,10 +391,10 @@
     "bpm": 112,
     "difficulty": 1,
     "minigames": [
-      "wire-untangle",
-      "sled-run",
       "cocoa-run",
       "photo-quest",
+      "light-match",
+      "light-builder",
       "ornament-hunt"
     ]
   },
@@ -419,10 +420,10 @@
     "bpm": 119,
     "difficulty": 1,
     "minigames": [
-      "photo-quest",
+      "light-builder",
       "light-sync",
       "sled-run",
-      "ornament-hunt"
+      "light-match"
     ]
   },
   {
@@ -476,10 +477,10 @@
     "difficulty": 1,
     "minigames": [
       "sled-run",
-      "ornament-hunt",
-      "gift-delivery",
-      "cocoa-run",
-      "snowball-targets"
+      "light-match",
+      "snowball-targets",
+      "wire-untangle",
+      "photo-quest"
     ]
   },
   {
@@ -504,10 +505,10 @@
     "bpm": 140,
     "difficulty": 1,
     "minigames": [
+      "light-match",
+      "light-builder",
       "ornament-hunt",
-      "snowball-targets",
-      "light-sync",
-      "gift-delivery"
+      "snowball-targets"
     ]
   },
   {
@@ -532,10 +533,10 @@
     "bpm": 147,
     "difficulty": 1,
     "minigames": [
-      "gift-delivery",
-      "cocoa-run",
       "snowball-targets",
-      "wire-untangle"
+      "wire-untangle",
+      "photo-quest",
+      "ornament-hunt"
     ]
   },
   {
@@ -560,11 +561,11 @@
     "bpm": 114,
     "difficulty": 1,
     "minigames": [
+      "wire-untangle",
+      "sled-run",
       "cocoa-run",
       "photo-quest",
-      "ornament-hunt",
-      "snowball-targets",
-      "light-sync"
+      "light-match"
     ]
   },
   {
@@ -589,10 +590,10 @@
     "bpm": 121,
     "difficulty": 1,
     "minigames": [
-      "snowball-targets",
-      "wire-untangle",
       "photo-quest",
-      "light-sync"
+      "ornament-hunt",
+      "gift-delivery",
+      "cocoa-run"
     ]
   },
   {
@@ -617,10 +618,10 @@
     "bpm": 128,
     "difficulty": 2,
     "minigames": [
-      "wire-untangle",
-      "sled-run",
-      "cocoa-run",
-      "photo-quest"
+      "ornament-hunt",
+      "snowball-targets",
+      "light-sync",
+      "gift-delivery"
     ]
   },
   {
@@ -645,11 +646,11 @@
     "bpm": 135,
     "difficulty": 2,
     "minigames": [
-      "photo-quest",
+      "gift-delivery",
+      "cocoa-run",
+      "light-builder",
       "light-sync",
-      "sled-run",
-      "ornament-hunt",
-      "gift-delivery"
+      "sled-run"
     ]
   },
   {
@@ -674,10 +675,10 @@
     "bpm": 142,
     "difficulty": 2,
     "minigames": [
-      "light-sync",
-      "gift-delivery",
-      "wire-untangle",
-      "sled-run"
+      "cocoa-run",
+      "photo-quest",
+      "light-match",
+      "light-builder"
     ]
   },
   {
@@ -702,10 +703,10 @@
     "bpm": 109,
     "difficulty": 2,
     "minigames": [
+      "light-builder",
+      "light-sync",
       "sled-run",
-      "ornament-hunt",
-      "gift-delivery",
-      "cocoa-run"
+      "light-match"
     ]
   },
   {
@@ -730,11 +731,11 @@
     "bpm": 116,
     "difficulty": 2,
     "minigames": [
-      "ornament-hunt",
-      "snowball-targets",
       "light-sync",
       "gift-delivery",
-      "wire-untangle"
+      "wire-untangle",
+      "sled-run",
+      "cocoa-run"
     ]
   },
   {
@@ -759,8 +760,8 @@
     "bpm": 123,
     "difficulty": 2,
     "minigames": [
-      "gift-delivery",
-      "cocoa-run",
+      "sled-run",
+      "light-match",
       "snowball-targets",
       "wire-untangle"
     ]
@@ -787,8 +788,8 @@
     "bpm": 130,
     "difficulty": 2,
     "minigames": [
-      "cocoa-run",
-      "photo-quest",
+      "light-match",
+      "light-builder",
       "ornament-hunt",
       "snowball-targets"
     ]
@@ -818,8 +819,8 @@
       "snowball-targets",
       "wire-untangle",
       "photo-quest",
-      "light-sync",
-      "sled-run"
+      "ornament-hunt",
+      "gift-delivery"
     ]
   },
   {
@@ -873,9 +874,9 @@
     "difficulty": 2,
     "minigames": [
       "photo-quest",
-      "light-sync",
-      "sled-run",
-      "ornament-hunt"
+      "ornament-hunt",
+      "gift-delivery",
+      "cocoa-run"
     ]
   },
   {
@@ -900,11 +901,11 @@
     "bpm": 118,
     "difficulty": 2,
     "minigames": [
+      "ornament-hunt",
+      "snowball-targets",
       "light-sync",
       "gift-delivery",
-      "wire-untangle",
-      "sled-run",
-      "cocoa-run"
+      "wire-untangle"
     ]
   },
   {
@@ -929,10 +930,10 @@
     "bpm": 125,
     "difficulty": 2,
     "minigames": [
-      "sled-run",
-      "ornament-hunt",
       "gift-delivery",
-      "cocoa-run"
+      "cocoa-run",
+      "light-builder",
+      "light-sync"
     ]
   },
   {
@@ -957,10 +958,10 @@
     "bpm": 132,
     "difficulty": 2,
     "minigames": [
-      "ornament-hunt",
-      "snowball-targets",
-      "light-sync",
-      "gift-delivery"
+      "cocoa-run",
+      "photo-quest",
+      "light-match",
+      "light-builder"
     ]
   },
   {
@@ -985,11 +986,11 @@
     "bpm": 139,
     "difficulty": 2,
     "minigames": [
-      "gift-delivery",
-      "cocoa-run",
-      "snowball-targets",
-      "wire-untangle",
-      "photo-quest"
+      "light-builder",
+      "light-sync",
+      "sled-run",
+      "light-match",
+      "snowball-targets"
     ]
   },
   {
@@ -1014,10 +1015,10 @@
     "bpm": 146,
     "difficulty": 2,
     "minigames": [
-      "cocoa-run",
-      "photo-quest",
-      "ornament-hunt",
-      "snowball-targets"
+      "light-sync",
+      "gift-delivery",
+      "wire-untangle",
+      "sled-run"
     ]
   },
   {
@@ -1042,10 +1043,10 @@
     "bpm": 113,
     "difficulty": 2,
     "minigames": [
+      "sled-run",
+      "light-match",
       "snowball-targets",
-      "wire-untangle",
-      "photo-quest",
-      "light-sync"
+      "wire-untangle"
     ]
   },
   {
@@ -1070,11 +1071,11 @@
     "bpm": 120,
     "difficulty": 2,
     "minigames": [
-      "wire-untangle",
-      "sled-run",
-      "cocoa-run",
-      "photo-quest",
-      "ornament-hunt"
+      "light-match",
+      "light-builder",
+      "ornament-hunt",
+      "snowball-targets",
+      "light-sync"
     ]
   },
   {
@@ -1099,9 +1100,9 @@
     "bpm": 127,
     "difficulty": 2,
     "minigames": [
+      "snowball-targets",
+      "wire-untangle",
       "photo-quest",
-      "light-sync",
-      "sled-run",
       "ornament-hunt"
     ]
   },
@@ -1127,10 +1128,10 @@
     "bpm": 134,
     "difficulty": 2,
     "minigames": [
-      "light-sync",
-      "gift-delivery",
       "wire-untangle",
-      "sled-run"
+      "sled-run",
+      "cocoa-run",
+      "photo-quest"
     ]
   },
   {
@@ -1155,11 +1156,11 @@
     "bpm": 141,
     "difficulty": 2,
     "minigames": [
-      "sled-run",
+      "photo-quest",
       "ornament-hunt",
       "gift-delivery",
       "cocoa-run",
-      "snowball-targets"
+      "light-builder"
     ]
   },
   {
@@ -1214,8 +1215,8 @@
     "minigames": [
       "gift-delivery",
       "cocoa-run",
-      "snowball-targets",
-      "wire-untangle"
+      "light-builder",
+      "light-sync"
     ]
   },
   {
@@ -1242,9 +1243,9 @@
     "minigames": [
       "cocoa-run",
       "photo-quest",
-      "ornament-hunt",
-      "snowball-targets",
-      "light-sync"
+      "light-match",
+      "light-builder",
+      "ornament-hunt"
     ]
   },
   {
@@ -1269,10 +1270,10 @@
     "bpm": 129,
     "difficulty": 3,
     "minigames": [
-      "snowball-targets",
-      "wire-untangle",
-      "photo-quest",
-      "light-sync"
+      "light-builder",
+      "light-sync",
+      "sled-run",
+      "light-match"
     ]
   },
   {
@@ -1297,10 +1298,10 @@
     "bpm": 136,
     "difficulty": 3,
     "minigames": [
+      "light-sync",
+      "gift-delivery",
       "wire-untangle",
-      "sled-run",
-      "cocoa-run",
-      "photo-quest"
+      "sled-run"
     ]
   },
   {
@@ -1325,11 +1326,11 @@
     "bpm": 143,
     "difficulty": 3,
     "minigames": [
-      "photo-quest",
-      "light-sync",
       "sled-run",
-      "ornament-hunt",
-      "gift-delivery"
+      "light-match",
+      "snowball-targets",
+      "wire-untangle",
+      "photo-quest"
     ]
   },
   {
@@ -1354,10 +1355,10 @@
     "bpm": 110,
     "difficulty": 3,
     "minigames": [
-      "light-sync",
-      "gift-delivery",
-      "wire-untangle",
-      "sled-run"
+      "light-match",
+      "light-builder",
+      "ornament-hunt",
+      "snowball-targets"
     ]
   },
   {
@@ -1382,10 +1383,10 @@
     "bpm": 117,
     "difficulty": 3,
     "minigames": [
-      "sled-run",
-      "ornament-hunt",
-      "gift-delivery",
-      "cocoa-run"
+      "snowball-targets",
+      "wire-untangle",
+      "photo-quest",
+      "ornament-hunt"
     ]
   },
   {
@@ -1410,11 +1411,11 @@
     "bpm": 124,
     "difficulty": 3,
     "minigames": [
-      "ornament-hunt",
-      "snowball-targets",
-      "light-sync",
-      "gift-delivery",
-      "wire-untangle"
+      "wire-untangle",
+      "sled-run",
+      "cocoa-run",
+      "photo-quest",
+      "light-match"
     ]
   },
   {
@@ -1439,10 +1440,10 @@
     "bpm": 131,
     "difficulty": 3,
     "minigames": [
+      "photo-quest",
+      "ornament-hunt",
       "gift-delivery",
-      "cocoa-run",
-      "snowball-targets",
-      "wire-untangle"
+      "cocoa-run"
     ]
   },
   {
@@ -1467,10 +1468,10 @@
     "bpm": 138,
     "difficulty": 3,
     "minigames": [
-      "cocoa-run",
-      "photo-quest",
       "ornament-hunt",
-      "snowball-targets"
+      "snowball-targets",
+      "light-sync",
+      "gift-delivery"
     ]
   },
   {
@@ -1495,9 +1496,9 @@
     "bpm": 145,
     "difficulty": 3,
     "minigames": [
-      "snowball-targets",
-      "wire-untangle",
-      "photo-quest",
+      "gift-delivery",
+      "cocoa-run",
+      "light-builder",
       "light-sync",
       "sled-run"
     ]
@@ -1524,10 +1525,10 @@
     "bpm": 112,
     "difficulty": 3,
     "minigames": [
-      "wire-untangle",
-      "sled-run",
       "cocoa-run",
-      "photo-quest"
+      "photo-quest",
+      "light-match",
+      "light-builder"
     ]
   },
   {
@@ -1552,10 +1553,10 @@
     "bpm": 119,
     "difficulty": 3,
     "minigames": [
-      "photo-quest",
+      "light-builder",
       "light-sync",
       "sled-run",
-      "ornament-hunt"
+      "light-match"
     ]
   },
   {
@@ -1610,9 +1611,9 @@
     "difficulty": 3,
     "minigames": [
       "sled-run",
-      "ornament-hunt",
-      "gift-delivery",
-      "cocoa-run"
+      "light-match",
+      "snowball-targets",
+      "wire-untangle"
     ]
   },
   {
@@ -1637,10 +1638,10 @@
     "bpm": 140,
     "difficulty": 3,
     "minigames": [
+      "light-match",
+      "light-builder",
       "ornament-hunt",
-      "snowball-targets",
-      "light-sync",
-      "gift-delivery"
+      "snowball-targets"
     ]
   },
   {
@@ -1665,11 +1666,11 @@
     "bpm": 147,
     "difficulty": 3,
     "minigames": [
-      "gift-delivery",
-      "cocoa-run",
       "snowball-targets",
       "wire-untangle",
-      "photo-quest"
+      "photo-quest",
+      "ornament-hunt",
+      "gift-delivery"
     ]
   },
   {
@@ -1694,10 +1695,10 @@
     "bpm": 114,
     "difficulty": 3,
     "minigames": [
+      "wire-untangle",
+      "sled-run",
       "cocoa-run",
-      "photo-quest",
-      "ornament-hunt",
-      "snowball-targets"
+      "photo-quest"
     ]
   },
   {
@@ -1722,10 +1723,10 @@
     "bpm": 121,
     "difficulty": 3,
     "minigames": [
-      "snowball-targets",
-      "wire-untangle",
       "photo-quest",
-      "light-sync"
+      "ornament-hunt",
+      "gift-delivery",
+      "cocoa-run"
     ]
   },
   {
@@ -1750,11 +1751,11 @@
     "bpm": 128,
     "difficulty": 4,
     "minigames": [
-      "wire-untangle",
-      "sled-run",
-      "cocoa-run",
-      "photo-quest",
-      "ornament-hunt"
+      "ornament-hunt",
+      "snowball-targets",
+      "light-sync",
+      "gift-delivery",
+      "wire-untangle"
     ]
   },
   {
@@ -1779,10 +1780,10 @@
     "bpm": 135,
     "difficulty": 4,
     "minigames": [
-      "photo-quest",
-      "light-sync",
-      "sled-run",
-      "ornament-hunt"
+      "gift-delivery",
+      "cocoa-run",
+      "light-builder",
+      "light-sync"
     ]
   },
   {
@@ -1807,10 +1808,10 @@
     "bpm": 142,
     "difficulty": 4,
     "minigames": [
-      "light-sync",
-      "gift-delivery",
-      "wire-untangle",
-      "sled-run"
+      "cocoa-run",
+      "photo-quest",
+      "light-match",
+      "light-builder"
     ]
   },
   {
@@ -1835,10 +1836,10 @@
     "bpm": 109,
     "difficulty": 4,
     "minigames": [
+      "light-builder",
+      "light-sync",
       "sled-run",
-      "ornament-hunt",
-      "gift-delivery",
-      "cocoa-run",
+      "light-match",
       "snowball-targets"
     ]
   },
@@ -1864,10 +1865,10 @@
     "bpm": 116,
     "difficulty": 4,
     "minigames": [
-      "ornament-hunt",
-      "snowball-targets",
       "light-sync",
-      "gift-delivery"
+      "gift-delivery",
+      "wire-untangle",
+      "sled-run"
     ]
   },
   {
@@ -1892,8 +1893,8 @@
     "bpm": 123,
     "difficulty": 4,
     "minigames": [
-      "gift-delivery",
-      "cocoa-run",
+      "sled-run",
+      "light-match",
       "snowball-targets",
       "wire-untangle"
     ]
@@ -1920,8 +1921,8 @@
     "bpm": 130,
     "difficulty": 4,
     "minigames": [
-      "cocoa-run",
-      "photo-quest",
+      "light-match",
+      "light-builder",
       "ornament-hunt",
       "snowball-targets",
       "light-sync"
@@ -1952,7 +1953,7 @@
       "snowball-targets",
       "wire-untangle",
       "photo-quest",
-      "light-sync"
+      "ornament-hunt"
     ]
   },
   {
@@ -2006,10 +2007,10 @@
     "difficulty": 4,
     "minigames": [
       "photo-quest",
-      "light-sync",
-      "sled-run",
       "ornament-hunt",
-      "gift-delivery"
+      "gift-delivery",
+      "cocoa-run",
+      "light-builder"
     ]
   },
   {
@@ -2034,10 +2035,10 @@
     "bpm": 118,
     "difficulty": 4,
     "minigames": [
+      "ornament-hunt",
+      "snowball-targets",
       "light-sync",
-      "gift-delivery",
-      "wire-untangle",
-      "sled-run"
+      "gift-delivery"
     ]
   },
   {
@@ -2062,10 +2063,10 @@
     "bpm": 125,
     "difficulty": 4,
     "minigames": [
-      "sled-run",
-      "ornament-hunt",
       "gift-delivery",
-      "cocoa-run"
+      "cocoa-run",
+      "light-builder",
+      "light-sync"
     ]
   },
   {
@@ -2090,11 +2091,11 @@
     "bpm": 132,
     "difficulty": 4,
     "minigames": [
-      "ornament-hunt",
-      "snowball-targets",
-      "light-sync",
-      "gift-delivery",
-      "wire-untangle"
+      "cocoa-run",
+      "photo-quest",
+      "light-match",
+      "light-builder",
+      "ornament-hunt"
     ]
   },
   {
@@ -2119,10 +2120,10 @@
     "bpm": 139,
     "difficulty": 4,
     "minigames": [
-      "gift-delivery",
-      "cocoa-run",
-      "snowball-targets",
-      "wire-untangle"
+      "light-builder",
+      "light-sync",
+      "sled-run",
+      "light-match"
     ]
   },
   {
@@ -2147,10 +2148,10 @@
     "bpm": 146,
     "difficulty": 4,
     "minigames": [
-      "cocoa-run",
-      "photo-quest",
-      "ornament-hunt",
-      "snowball-targets"
+      "light-sync",
+      "gift-delivery",
+      "wire-untangle",
+      "sled-run"
     ]
   },
   {
@@ -2175,11 +2176,11 @@
     "bpm": 113,
     "difficulty": 4,
     "minigames": [
+      "sled-run",
+      "light-match",
       "snowball-targets",
       "wire-untangle",
-      "photo-quest",
-      "light-sync",
-      "sled-run"
+      "photo-quest"
     ]
   },
   {
@@ -2204,10 +2205,10 @@
     "bpm": 120,
     "difficulty": 4,
     "minigames": [
-      "wire-untangle",
-      "sled-run",
-      "cocoa-run",
-      "photo-quest"
+      "light-match",
+      "light-builder",
+      "ornament-hunt",
+      "snowball-targets"
     ]
   },
   {
@@ -2232,9 +2233,9 @@
     "bpm": 127,
     "difficulty": 4,
     "minigames": [
+      "snowball-targets",
+      "wire-untangle",
       "photo-quest",
-      "light-sync",
-      "sled-run",
       "ornament-hunt"
     ]
   },
@@ -2260,11 +2261,11 @@
     "bpm": 134,
     "difficulty": 4,
     "minigames": [
-      "light-sync",
-      "gift-delivery",
       "wire-untangle",
       "sled-run",
-      "cocoa-run"
+      "cocoa-run",
+      "photo-quest",
+      "light-match"
     ]
   },
   {
@@ -2289,7 +2290,7 @@
     "bpm": 141,
     "difficulty": 4,
     "minigames": [
-      "sled-run",
+      "photo-quest",
       "ornament-hunt",
       "gift-delivery",
       "cocoa-run"
@@ -2347,9 +2348,9 @@
     "minigames": [
       "gift-delivery",
       "cocoa-run",
-      "snowball-targets",
-      "wire-untangle",
-      "photo-quest"
+      "light-builder",
+      "light-sync",
+      "sled-run"
     ]
   },
   {
@@ -2376,8 +2377,8 @@
     "minigames": [
       "cocoa-run",
       "photo-quest",
-      "ornament-hunt",
-      "snowball-targets"
+      "light-match",
+      "light-builder"
     ]
   },
   {
@@ -2402,10 +2403,10 @@
     "bpm": 129,
     "difficulty": 5,
     "minigames": [
-      "snowball-targets",
-      "wire-untangle",
-      "photo-quest",
-      "light-sync"
+      "light-builder",
+      "light-sync",
+      "sled-run",
+      "light-match"
     ]
   },
   {
@@ -2430,11 +2431,11 @@
     "bpm": 136,
     "difficulty": 5,
     "minigames": [
+      "light-sync",
+      "gift-delivery",
       "wire-untangle",
       "sled-run",
-      "cocoa-run",
-      "photo-quest",
-      "ornament-hunt"
+      "cocoa-run"
     ]
   },
   {
@@ -2459,10 +2460,10 @@
     "bpm": 143,
     "difficulty": 5,
     "minigames": [
-      "photo-quest",
-      "light-sync",
       "sled-run",
-      "ornament-hunt"
+      "light-match",
+      "snowball-targets",
+      "wire-untangle"
     ]
   },
   {
@@ -2487,10 +2488,10 @@
     "bpm": 110,
     "difficulty": 5,
     "minigames": [
-      "light-sync",
-      "gift-delivery",
-      "wire-untangle",
-      "sled-run"
+      "light-match",
+      "light-builder",
+      "ornament-hunt",
+      "snowball-targets"
     ]
   },
   {
@@ -2515,11 +2516,11 @@
     "bpm": 117,
     "difficulty": 5,
     "minigames": [
-      "sled-run",
+      "snowball-targets",
+      "wire-untangle",
+      "photo-quest",
       "ornament-hunt",
-      "gift-delivery",
-      "cocoa-run",
-      "snowball-targets"
+      "gift-delivery"
     ]
   },
   {
@@ -2544,10 +2545,10 @@
     "bpm": 124,
     "difficulty": 5,
     "minigames": [
-      "ornament-hunt",
-      "snowball-targets",
-      "light-sync",
-      "gift-delivery"
+      "wire-untangle",
+      "sled-run",
+      "cocoa-run",
+      "photo-quest"
     ]
   },
   {
@@ -2572,10 +2573,10 @@
     "bpm": 131,
     "difficulty": 5,
     "minigames": [
+      "photo-quest",
+      "ornament-hunt",
       "gift-delivery",
-      "cocoa-run",
-      "snowball-targets",
-      "wire-untangle"
+      "cocoa-run"
     ]
   },
   {
@@ -2600,11 +2601,11 @@
     "bpm": 138,
     "difficulty": 5,
     "minigames": [
-      "cocoa-run",
-      "photo-quest",
       "ornament-hunt",
       "snowball-targets",
-      "light-sync"
+      "light-sync",
+      "gift-delivery",
+      "wire-untangle"
     ]
   },
   {
@@ -2629,9 +2630,9 @@
     "bpm": 145,
     "difficulty": 5,
     "minigames": [
-      "snowball-targets",
-      "wire-untangle",
-      "photo-quest",
+      "gift-delivery",
+      "cocoa-run",
+      "light-builder",
       "light-sync"
     ]
   },
@@ -2657,10 +2658,10 @@
     "bpm": 112,
     "difficulty": 5,
     "minigames": [
-      "wire-untangle",
-      "sled-run",
       "cocoa-run",
-      "photo-quest"
+      "photo-quest",
+      "light-match",
+      "light-builder"
     ]
   },
   {
@@ -2685,11 +2686,11 @@
     "bpm": 119,
     "difficulty": 5,
     "minigames": [
-      "photo-quest",
+      "light-builder",
       "light-sync",
       "sled-run",
-      "ornament-hunt",
-      "gift-delivery"
+      "light-match",
+      "snowball-targets"
     ]
   },
   {
@@ -2743,9 +2744,9 @@
     "difficulty": 5,
     "minigames": [
       "sled-run",
-      "ornament-hunt",
-      "gift-delivery",
-      "cocoa-run"
+      "light-match",
+      "snowball-targets",
+      "wire-untangle"
     ]
   },
   {
@@ -2770,11 +2771,11 @@
     "bpm": 140,
     "difficulty": 5,
     "minigames": [
+      "light-match",
+      "light-builder",
       "ornament-hunt",
       "snowball-targets",
-      "light-sync",
-      "gift-delivery",
-      "wire-untangle"
+      "light-sync"
     ]
   },
   {
@@ -2799,10 +2800,10 @@
     "bpm": 147,
     "difficulty": 5,
     "minigames": [
-      "gift-delivery",
-      "cocoa-run",
       "snowball-targets",
-      "wire-untangle"
+      "wire-untangle",
+      "photo-quest",
+      "ornament-hunt"
     ]
   },
   {
@@ -2827,10 +2828,10 @@
     "bpm": 114,
     "difficulty": 5,
     "minigames": [
+      "wire-untangle",
+      "sled-run",
       "cocoa-run",
-      "photo-quest",
-      "ornament-hunt",
-      "snowball-targets"
+      "photo-quest"
     ]
   },
   {
@@ -2855,11 +2856,11 @@
     "bpm": 121,
     "difficulty": 5,
     "minigames": [
-      "snowball-targets",
-      "wire-untangle",
       "photo-quest",
-      "light-sync",
-      "sled-run"
+      "ornament-hunt",
+      "gift-delivery",
+      "cocoa-run",
+      "light-builder"
     ]
   }
 ]

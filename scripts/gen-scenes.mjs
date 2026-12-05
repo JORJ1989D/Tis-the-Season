@@ -134,7 +134,7 @@ const scenes = rows.map((r, i) => {
 });
 
 // Assign 4+ distinct minigames per scene, rotated so mixes differ.
-const pool = ['ornament-hunt','snowball-targets','light-sync','gift-delivery','wire-untangle','sled-run','cocoa-run','photo-quest'];
+const pool = ['ornament-hunt','snowball-targets','light-sync','gift-delivery','wire-untangle','sled-run','cocoa-run','photo-quest','light-match','light-builder'];
 scenes.forEach((s, i) => {
   const n = 4 + (i % 3 === 0 ? 1 : 0);
   const start = (i * 3) % pool.length;
@@ -154,7 +154,7 @@ scenes.unshift({
   note: 'Family farm with more than 500,000 lights, a Santa handing out candy canes, a barn, garage and lit hillsides',
   basis: 'inspired-by', verified: false, sourceNote: 'Stylized recreation from public descriptions (500,000+ lights, farm setting, Santa with candy canes) and photos; layout is not surveyed.',
   lat: 38.48, lon: -81.47, seed: 424242, description: 'A family farm lit by hundreds of thousands of lights: a country lane of arches, a cozy house with Santa handing out candy canes, a glowing garage and barn, dozens of inflatables and lit hillsides. A stylized recreation inspired by Kermit Tyree\'s Christmas display in Elkview, WV.',
-  reference: 'https://wvliving.com/let-there-be-light/', carol: 'jingle-bells', bpm: 112, difficulty: 1, minigames: ['ornament-hunt', 'snowball-targets', 'light-sync', 'gift-delivery', 'photo-quest']
+  reference: 'https://wvliving.com/let-there-be-light/', carol: 'jingle-bells', bpm: 112, difficulty: 1, minigames: ['ornament-hunt', 'snowball-targets', 'light-sync', 'gift-delivery', 'photo-quest', 'light-builder']
 });
 writeFileSync(new URL('../data/scenes.json', import.meta.url), JSON.stringify(scenes, null, 2));
 console.log('wrote', scenes.length, 'scenes');

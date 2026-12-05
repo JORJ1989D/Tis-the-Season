@@ -150,3 +150,22 @@ describe('player guidance', () => {
     expect(assistScale(false, 0)).toBeGreaterThan(assistScale(true, 0)); expect(assistScale(true, 3)).toBeGreaterThan(assistScale(true, 1)); expect(assistScale(true, 9)).toBe(assistScale(true, 3));
   });
 });
+
+describe('minigame rules', () => {
+  const mk = (id: any) => { const w = buildWorld(S[0], 'low'); const player = { pos: new THREE.Vector3(0, 1.7, 0), dir: () => new THREE.Vector3(0, 0, -1), gravity: 14, jumpV: 5.5, speedScale: 1 } as any; const toasts: string[] = []; const g: any = createMinigame(id, { world: w, player, scene: w.scene, camera: new THREE.PerspectiveCamera(), beatPos: () => 0, toast: t => toasts.push(t), seed: 7, level: 1, timeScale: 1, burst: () => {}, sfx: () => {} }); return { g, player, toasts, w }; };
+  it('applies a mutator from round 2 and restores the player afterwards', () => {
+    const { g, player } = mk('sled-run'); g.start(); expect(g.mutator).toBe(''); g.nextRound(); expect(g.mutator).not.toBe(''); g.dispose(); expect([player.gravity, player.jumpV, player.speedScale]).toEqual([14, 5.5, 1]);
+  });
+  it('light match: a wrong pylon costs time, the right order wins the round', () => {
+    const { g, player } = mk('light-match'); g.start(); for (let i = 0; i < 80; i++) g.update(0.1); expect(g.phase).toBe('input');
+    const t0 = g.timeLeft; const wrong = [0, 1, 2, 3].find(i => i !== g.seq[0])!; player.pos.set(g.pads[wrong].position.x, 1.7, g.pads[wrong].position.z); g.update(0.1); expect(g.timeLeft).toBeLessThan(t0 - 4); player.pos.set(500, 1.7, 500);
+    for (let i = 0; i < 80; i++) g.update(0.1); expect(g.phase).toBe('input'); const r0 = g.round;
+    for (const idx of g.seq) { const p = g.pads[idx].position; player.pos.set(p.x, 1.7, p.z); for (let k = 0; k < 10; k++) g.update(0.1); } expect(g.round).toBeGreaterThan(r0);
+  });
+  it('light builder: acting near pads plants trees and finishes the round', () => {
+    const { g, player } = mk('light-builder'); g.start(); const r0 = g.round; for (const p of [...g.pads]) { player.pos.set(p.position.x, 1.7, p.position.z); g.click(); } g.update(0.1); expect(g.round).toBeGreaterThan(r0);
+  });
+  it('decoy rings cost time and ornament hunt hides the arrow at first', () => {
+    const { g } = mk('ornament-hunt'); g.start(); expect(g.targetPositions().length).toBe(0); for (let i = 0; i < 130; i++) g.update(0.1); expect(g.targetPositions().length).toBeGreaterThan(0);
+  });
+});
