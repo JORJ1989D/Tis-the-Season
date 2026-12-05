@@ -162,7 +162,7 @@ addEventListener('pagehide', () => save(data));
 /** iOS-style action sheet for picking a minigame without a keyboard. */
 function openSheet() {
   if (!def || !world) return; const sheet = $('sheet'), scrim = $('scrim');
-  const close = () => { sheet.classList.add('hidden'); scrim.classList.add('hidden'); };
+  const bn = document.getElementById('banner'); if (bn) bn.style.display = 'none'; const close = () => { sheet.classList.add('hidden'); scrim.classList.add('hidden'); };
   sheet.innerHTML = `<div class="grp"><div class="ttl">Minigames in ${esc(def.name)}</div>${def.minigames.map((g, i) => `<button data-i="${i}">${MINIGAME_INFO[g].title}${(data.stars[def!.id]?.[g] ?? 0) ? ' ✔' : ''}</button>`).join('')}<button data-i="-1">Free exploration</button></div><div class="grp cancel"><button data-i="x">Cancel</button></div>`;
   sheet.classList.remove('hidden'); scrim.classList.remove('hidden'); scrim.onclick = close;
   sheet.querySelectorAll<HTMLElement>('button').forEach(b => (b.onclick = () => { const v = b.dataset.i!; close(); if (v === 'x') return; if (v === '-1') { active?.dispose(); active = null; toast('Free exploration'); } else startMinigame(Number(v)); }));
