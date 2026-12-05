@@ -5,6 +5,7 @@ import { createMinigame, MINIGAME_INFO } from '../src/minigames';
 import { mulberry32 } from '../src/rng';
 import type { SceneDef } from '../src/types';
 import * as THREE from 'three';
+import { detectDevice, bulbStride } from '../src/device';
 import { computeSky, equatorialToWorld, jdAt, lstDeg, moonAndSun } from '../src/sky';
 import { QUALITY, QUALITIES } from '../src/quality';
 import { BULB_TYPES, decode, bulbName, shapeGeometry, SHAPES } from '../src/bulbs';
@@ -95,4 +96,18 @@ describe('graphics modes', () => {
   it('builds a scene in every mode, with more detail and bulbs as the mode goes up', () => {
     const counts = QUALITIES.map(q => { const w = buildWorld(S[4], q); return w.lights.rawCount; }); for (let i = 1; i < counts.length; i++) expect(counts[i]).toBeGreaterThan(counts[i - 1] * 0.95);
   }, 180000);
+});
+
+describe('mobile mode', () => {
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+  it('recognizes iPhone, iPad (which reports itself as a Mac), Android and desktops', () => {
+    expect(detectDevice({ userAgent: iphone, platform: 'iPhone', maxTouchPoints: 5 }, true, 390).isIOS).toBe(true);
+    expect(detectDevice({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15', platform: 'MacIntel', maxTouchPoints: 5 }, true, 1024).isMobile).toBe(true);
+    expect(detectDevice({ userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile Safari', platform: 'Linux armv8l', maxTouchPoints: 5 }, true, 412).isAndroid).toBe(true);
+    expect(detectDevice({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130', platform: 'Win32', maxTouchPoints: 0 }, false, 1920).isMobile).toBe(false);
+    expect(detectDevice({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X) Safari', platform: 'MacIntel', maxTouchPoints: 0 }, false, 1440).isMobile).toBe(false);
+    expect(detectDevice({ userAgent: iphone, standalone: true }, true, 390).isStandalone).toBe(true);
+  });
+  it('refreshes fewer bulbs per frame on phones', () => { expect(bulbStride(18000, 30000)).toBe(1); expect(bulbStride(18000, 12000)).toBe(2); expect(bulbStride(80000, 30000)).toBe(3); expect(bulbStride(0, 12000)).toBe(1); });
+  it('new saves carry the mobile settings and old saves gain them', () => { expect(defaults().settings.mobile).toBe('auto'); expect(defaults().mobileSetupDone).toBe(false); expect(migrate({ version: 2, settings: { quality: 'high' } }).settings.mobile).toBe('auto'); expect(migrate({ version: 2, settings: { quality: 'high' } }).settings.quality).toBe('high'); });
 });

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { glowTexture } from './textures';
+import { bulbStride } from './device';
 import { BULB_TYPES, SHAPES, SIZE_MUL, decode, shapeGeometry } from './bulbs';
 
 export type Pattern = 'steady' | 'twinkle' | 'chase' | 'beat' | 'wave' | 'sparkle' | 'pulse' | 'rainbow' | 'strobe' | 'wipe' | 'fire' | 'heartbeat' | 'scanner' | 'random' | 'gradient';
@@ -10,6 +11,8 @@ const SECTION_STEPS = 32; // the light show changes section every 32 music steps
 
 /** All bulbs live in one InstancedMesh per shape (25 draw calls max), so thousands of lights stay cheap. */
 export class LightField {
+  /** Bulbs refreshed per frame (lowered on phones). */
+  static perFrame = 30000;
   bulbs: Bulb[] = []; groups: Group[] = []; meshes: (THREE.InstancedMesh | null)[] = []; glow: THREE.Points | null = null; glowColors: Float32Array | null = null; used = new Set<number>(); private perShape: number[] = [];
   private tmp = new THREE.Object3D(); private c = new THREE.Color(); private hsl = { h: 0, s: 0, l: 0 };
   constructor(private palette: 'warm' | 'cool' | 'multi', private rand: () => number, private density = 1) {}
@@ -81,7 +84,7 @@ export class LightField {
   }
   /** beatPos is the music step position; time is seconds. */
   update(time: number, beatPos: number, intensity: number) {
-    const n = this.bulbs.length; if (!n) return; this.frameNo++; const stride = n > 80000 ? 3 : n > 35000 ? 2 : 1; const section = Math.floor(beatPos / SECTION_STEPS); const c = this.c; const hsl = this.hsl;
+    const n = this.bulbs.length; if (!n) return; this.frameNo++; const stride = bulbStride(n, LightField.perFrame); const section = Math.floor(beatPos / SECTION_STEPS); const c = this.c; const hsl = this.hsl;
     for (let i = this.frameNo % stride; i < n; i += stride) {
       const b = this.bulbs[i]; const g = this.groups[b.g]; const pat = g.patterns[((section % 3) + 3) % 3]; let k = this.level(pat, g, b, i, time, beatPos);
       c.copy(b.color);

@@ -139,3 +139,10 @@ Each item below is implemented in the code. Many are small. Items 18 to 22 were 
 - Map overhaul: terrain now extends to hills beyond the playable square, with dense instanced forests (on the hills and in a thick belt around the edge, with collisions), snow drifts, rocks and grass tufts, plus longer fade-out searchlight beams. Amount scales with the mode: Supercomputer has about 3,600 forest trees, 2,000 drifts, 1,000 rocks and 6,400 tufts per map
 - Bulb counts per display (average of 10 sampled maps, before thinning): original 7,900; Potato 12,700 (draws 2,500); Medium 20,300; High 25,500; Ultra 39,600; Supercomputer 80,300, about 10x the original
 - Tests check star positions against known facts (Polaris altitude equals latitude, Orion and Sirius from New York on Christmas Eve, Polaris below the horizon in Sydney, full moon on 2026-12-24), a valid sky for all 100 displays, and the modes scaling up
+
+## 0.7.0: mobile mode for iPhone
+- Mobile mode (Settings: Auto, On, Off). Auto turns on for iPhone, iPad and other touch phones. First run on a phone starts at Medium graphics and caps bulbs drawn per frame.
+- Touch controls: left stick (push to the edge to run), drag anywhere to look, tap to act, Jump, Run, Act (hold to charge), Menu, Minigames (iOS style action sheet), Tour, Photo, Retry. All targets are 48 px or larger and respect the safe area.
+- iOS handling: audio unlock, no pointer lock, screen wake lock, pause on app switch and save on page hide, WebGL context loss recovery, zoom and double tap prevention, dynamic viewport height, share sheet for photos, Add to Home Screen banner and icons, rotate hint in portrait.
+- Fixes found by phone emulation: touch pointer capture error, minigame sheet taller than a landscape screen, HUD and button overlap.
+- Verified only in Chrome iPhone emulation with software GL. Not tested on a real iPhone or WebKit.

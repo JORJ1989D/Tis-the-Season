@@ -9,6 +9,8 @@ import { buildWorld, type World } from './world';
 import { Player } from './player';
 import { createMinigame, MINIGAME_INFO, type Minigame } from './minigames';
 import { Music } from './music';
+import { detectDevice, SILENT_WAV } from './device';
+import { LightField } from './lights';
 import { QUALITY, QUALITIES, stepDown } from './quality';
 import { load, save, reset, totalStars, exportSave, importSave, type SaveData, type Quality } from './save';
 import { Bursts } from './fx';
@@ -21,8 +23,9 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const canvas = $<HTMLCanvasElement>('c'), menu = $('menu'), hud = $('hud'), topEl = $('top'), goalEl = $('goal'), hintEl = $('hint'), toastEl = $('toast'), overlay = $('overlay'), overlayBox = $('overlayBox');
 const tbar = $('tbar'), arrow = $('arrow'), distEl = $('dist'), beatEl = $('beat'), fpsEl = $('fps'), chargeEl = $('charge'), mini = $<HTMLCanvasElement>('minimap'), mctx = mini.getContext('2d')!;
-const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-if (isTouch) document.body.classList.add('touch');
+const device = detectDevice(navigator as unknown as { userAgent: string; platform?: string; maxTouchPoints?: number; standalone?: boolean }, matchMedia('(pointer: coarse)').matches, Math.min(innerWidth, innerHeight) * 1.8, matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches);
+let mobile = device.isMobile;
+try { (navigator as unknown as { audioSession?: { type: string } }).audioSession && ((navigator as unknown as { audioSession: { type: string } }).audioSession.type = 'playback'); } catch { /* optional API */ }
 
 // ---- fatal error and WebGL support overlay ----
 function fatal(msg: string) { overlay.classList.remove('hidden'); overlayBox.innerHTML = `<h2>Something went wrong</h2><p>${esc(msg)}</p><button onclick="location.reload()">Reload</button>`; }
@@ -32,13 +35,14 @@ let renderer: THREE.WebGLRenderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false }); }
 catch { renderer = null as unknown as THREE.WebGLRenderer; overlay.classList.remove('hidden'); overlayBox.innerHTML = '<h2>WebGL is not available</h2><p>This game needs WebGL2. Try a current Chrome, Edge, Firefox or Safari with hardware acceleration enabled.</p>'; }
 
+if (renderer) { canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); paused = true; overlay.classList.remove('hidden'); overlayBox.innerHTML = '<h2>Graphics paused</h2><p>Your device paused the graphics. They will come back in a moment.</p>'; }); canvas.addEventListener('webglcontextrestored', () => { overlay.classList.add('hidden'); if (def) startScene(def); else showMenu(false); }); }
 const camera = new THREE.PerspectiveCamera(data.settings.fov, 1, 0.1, 900);
 const player = new Player(camera, canvas); const music = new Music(); music.volume = data.settings.volume;
 let world: World | null = null, def: SceneDef | null = null, composer: EffectComposer | null = null, bloom: UnrealBloomPass | null = null;
 let bursts: Bursts | null = null; let tour: Tour | null = null; const tourUi = $('tourui'); let active: Minigame | null = null, finaleUntil = 0, paused = true, quality: Quality = data.settings.quality, giftsRound: Set<number> = new Set(), wantShot = false;
 
 function applySettings() {
-  const s = data.settings; player.sensitivity = s.sensitivity; player.invertY = s.invertY; player.reducedMotion = s.reducedMotion; camera.fov = s.fov; camera.updateProjectionMatrix();
+  const s = data.settings; mobile = s.mobile === 'on' || (s.mobile === 'auto' && device.isMobile); document.body.classList.toggle('mobile', mobile); document.body.classList.toggle('touch', mobile); LightField.perFrame = mobile ? 12000 : 30000; player.sensitivity = s.sensitivity; player.invertY = s.invertY; player.reducedMotion = s.reducedMotion; camera.fov = s.fov; camera.updateProjectionMatrix();
   music.setVolume(s.volume); document.body.classList.toggle('big', s.bigText); fpsEl.style.display = s.showFps ? 'block' : 'none'; quality = s.quality; resize();
 }
 function resize() {
@@ -70,7 +74,7 @@ function startScene(s: SceneDef, opts: { tour?: boolean } = {}) {
       player.pos.copy(world.spawn); player.yaw = world.spawn.z > 0 ? 0 : Math.PI; player.pitch = -0.05;
       if (QUALITY[quality].bloom > 0) { composer = new EffectComposer(renderer); composer.addPass(new RenderPass(world.scene, camera)); bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), QUALITY[quality].bloom, 0.6, 0.85); composer.addPass(bloom); composer.addPass(new OutputPass()); }
       giftsRound = new Set(data.giftsFound[s.id] ?? []); world.gifts.forEach((g, i) => { g.visible = !giftsRound.has(i); }); world.golden.visible = !data.goldenFound.includes(s.id);
-      resize(); overlay.classList.add('hidden'); hud.classList.remove('hidden'); paused = false; player.lock();
+      resize(); overlay.classList.add('hidden'); hud.classList.remove('hidden'); paused = false; player.lock(); void wakeLock();
       data.last = s.id; data.stats.visits[s.id] = (data.stats.visits[s.id] ?? 0) + 1; save(data); history.replaceState(null, '', '#' + s.id); document.title = `${s.name} – OneShotD`;
       if (opts.tour) beginTour(); else { toast(`${s.name} — ${s.place}`); if (!data.tutorialDone) tutorial(); }
       checkAchievements();
@@ -78,7 +82,7 @@ function startScene(s: SceneDef, opts: { tour?: boolean } = {}) {
   }, 30);
 }
 function tutorial() {
-  data.tutorialDone = true; save(data); const steps = ['WASD to walk, mouse to look, Shift to run, Space to jump', 'Collect the floating gifts. Press 1–' + (def?.minigames.length ?? 4) + ' to start a minigame', 'The arrow and minimap point to your objective. H shows all controls'];
+  data.tutorialDone = true; save(data); const steps = mobile ? ['Left stick to move, drag the right side to look', 'Collect the floating gifts. Tap 🎮 to start a minigame', 'The arrow and minimap point to your objective. 🎥 starts an automated tour'] : ['WASD to walk, mouse to look, Shift to run, Space to jump', 'Collect the floating gifts. Press 1–' + (def?.minigames.length ?? 4) + ' to start a minigame', 'The arrow and minimap point to your objective. H shows all controls'];
   steps.forEach((t, i) => setTimeout(() => toast(t, 3500), 2500 + i * 4200));
 }
 function startMinigame(i: number) {
@@ -105,8 +109,10 @@ function takePhoto() { wantShot = true; }
 
 // ---- input ----
 let downAt = 0;
-addEventListener('mousedown', e => { if (paused || !world || e.target !== canvas) return; if (!player.locked) { player.lock(); return; } downAt = performance.now(); chargeEl.style.display = 'block'; });
-addEventListener('mouseup', () => { if (paused || !world || !downAt) return; const power = Math.min(1.6, (performance.now() - downAt) / 700 + 0.4); downAt = 0; chargeEl.style.display = 'none'; if (active?.id === 'snowball-targets') data.stats.throws++; active?.click?.(power); });
+function chargeStart() { downAt = performance.now(); chargeEl.style.display = 'block'; }
+function chargeRelease() { if (!downAt) return; const power = Math.min(1.6, (performance.now() - downAt) / 700 + 0.4); downAt = 0; chargeEl.style.display = 'none'; if (active?.id === 'snowball-targets') data.stats.throws++; active?.click?.(power); }
+addEventListener('mousedown', e => { if (mobile || paused || !world || e.target !== canvas) return; if (!player.locked) { player.lock(); return; } chargeStart(); });
+addEventListener('mouseup', () => { if (mobile || paused || !world) return; chargeRelease(); });
 addEventListener('keydown', e => {
   if (e.code === 'KeyM') { toast(music.toggleMute() ? '🔇 Muted' : '🔊 Sound on'); return; }
   if (e.code === 'F3') { e.preventDefault(); data.settings.showFps = !data.settings.showFps; applySettings(); save(data); return; }
@@ -120,22 +126,46 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyH') help();
   if (e.code === 'KeyP') showMenu(true);
 });
-function help() { overlay.classList.remove('hidden'); overlayBox.innerHTML = `<h2>Controls</h2><div class="sheet"><p>WASD / arrows move · Shift run · Space jump · Mouse look<br/>1–5 start minigame · 0 free roam · R restart minigame · T automated landmark tour (←/→ skip, T exits)<br/>Hold click to charge a snowball · F photo (saved as PNG) · M mute · F3 fps · P menu<br/>Gamepad: sticks move/look · A jump · B run · RT act<br/>Touch: left stick, drag right side to look, Jump/Act buttons</p></div><button id="closeHelp">Done</button>`; $('closeHelp').onclick = () => overlay.classList.add('hidden'); }
-document.addEventListener('pointerlockchange', () => { if (!player.locked && world && !paused && !isTouch) { endTour(false); showMenu(true); } });
-addEventListener('blur', () => { if (world && !paused && !isTouch) showMenu(true); });
-// touch controls
-if (isTouch) {
-  const stick = $('stick'), knob = stick.querySelector('i') as HTMLElement; let sid = -1, lid = -1, lx = 0, ly = 0;
-  stick.addEventListener('pointerdown', e => { sid = e.pointerId; stick.setPointerCapture(sid); });
-  stick.addEventListener('pointermove', e => { if (e.pointerId !== sid) return; const r = stick.getBoundingClientRect(); const x = (e.clientX - r.left - 60) / 60, y = (e.clientY - r.top - 60) / 60; const l = Math.hypot(x, y) || 1; const k = Math.min(1, l); player.touchMove = { x: x / l * k, y: y / l * k }; knob.style.transform = `translate(${x / l * k * 35}px,${y / l * k * 35}px)`; });
-  const endStick = () => { sid = -1; player.touchMove = { x: 0, y: 0 }; knob.style.transform = ''; }; stick.addEventListener('pointerup', endStick); stick.addEventListener('pointercancel', endStick);
-  canvas.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && lid < 0) { lid = e.pointerId; lx = e.clientX; ly = e.clientY; } });
-  canvas.addEventListener('pointermove', e => { if (e.pointerId === lid) { player.look((e.clientX - lx) * 1.4, (e.clientY - ly) * 1.4); lx = e.clientX; ly = e.clientY; } });
-  const endLook = (e: PointerEvent) => { if (e.pointerId === lid) lid = -1; }; canvas.addEventListener('pointerup', endLook); canvas.addEventListener('pointercancel', endLook);
-  $('tJump').addEventListener('pointerdown', () => player.keys.add('Space')); $('tJump').addEventListener('pointerup', () => player.keys.delete('Space'));
-  $('tAct').addEventListener('pointerdown', () => { active?.press?.('Space'); active?.click?.(1); });
-  $('tMenu').addEventListener('pointerdown', () => showMenu(true));
+function help() { overlay.classList.remove('hidden'); overlayBox.innerHTML = mobile ? `<h2>Touch controls</h2><div class="sheet"><p>Left stick: move (push to the edge to run)<br/>Drag the right side of the screen: look around<br/>Act: throw (hold to charge), photograph, or hit the beat<br/>Jump and Run buttons · 🎮 pick a minigame · 🎥 automated tour · 📷 photo · ↻ retry · ☰ menu<br/>Tip: add this page to your Home Screen for full screen</p></div><button id="closeHelp">Done</button>` : `<h2>Controls</h2><div class="sheet"><p>WASD / arrows move · Shift run · Space jump · Mouse look<br/>1–5 start minigame · 0 free roam · R restart minigame · T automated landmark tour (←/→ skip, T exits)<br/>Hold click to charge a snowball · F photo (saved as PNG) · M mute · F3 fps · P menu<br/>Gamepad: sticks move/look · A jump · B run · RT act<br/>Touch: left stick, drag right side to look, Jump/Act buttons</p></div><button id="closeHelp">Done</button>`; $('closeHelp').onclick = () => overlay.classList.add('hidden'); }
+document.addEventListener('pointerlockchange', () => { if (!player.locked && world && !paused && !mobile) { endTour(false); showMenu(true); } });
+addEventListener('blur', () => { if (world && !paused && !mobile) showMenu(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (world && !paused) { showMenu(true); } save(data); } else { wakeLock(); } });
+addEventListener('pagehide', () => save(data));
+// touch controls (installed always; they only fire on touch input, and the buttons only show in mobile mode)
+{
+  const stick = $('stick'), knob = stick.querySelector('i') as HTMLElement; let sid = -1, lid = -1, lx = 0, ly = 0, sx = 0, sy = 0, st = 0, moved = 0;
+  stick.addEventListener('pointerdown', e => { sid = e.pointerId; try { stick.setPointerCapture(sid); } catch { /* synthetic or inactive pointer */ } move(e); });
+  const move = (e: PointerEvent) => { const r = stick.getBoundingClientRect(); const cx = r.width / 2; const x = (e.clientX - r.left - cx) / cx, y = (e.clientY - r.top - cx) / cx; const l = Math.hypot(x, y) || 1; const k = Math.min(1, l); player.touchMove = { x: x / l * k, y: y / l * k }; knob.style.transform = `translate(${x / l * k * 38}px,${y / l * k * 38}px)`; if (k > 0.85) player.keys.add('ShiftLeft'); else if (!runOn) player.keys.delete('ShiftLeft'); };
+  stick.addEventListener('pointermove', e => { if (e.pointerId === sid) move(e); });
+  const endStick = (e: PointerEvent) => { if (e.pointerId !== sid) return; sid = -1; player.touchMove = { x: 0, y: 0 }; knob.style.transform = ''; if (!runOn) player.keys.delete('ShiftLeft'); }; stick.addEventListener('pointerup', endStick); stick.addEventListener('pointercancel', endStick);
+  let runOn = false; const tRun = $('tRun'); tRun.addEventListener('pointerdown', () => { runOn = !runOn; tRun.classList.toggle('on', runOn); if (runOn) player.keys.add('ShiftLeft'); else player.keys.delete('ShiftLeft'); });
+  // drag anywhere on the view to look; a short tap acts (throw, photograph, beat)
+  canvas.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch' || lid >= 0 || paused) return; lid = e.pointerId; lx = sx = e.clientX; ly = sy = e.clientY; st = performance.now(); moved = 0; });
+  canvas.addEventListener('pointermove', e => { if (e.pointerId !== lid) return; moved += Math.abs(e.clientX - lx) + Math.abs(e.clientY - ly); player.look((e.clientX - lx) * 1.5, (e.clientY - ly) * 1.5); lx = e.clientX; ly = e.clientY; });
+  const endLook = (e: PointerEvent) => { if (e.pointerId !== lid) return; lid = -1; if (e.type === 'pointerup' && !tour && world && performance.now() - st < 220 && moved < 12) { active?.press?.('Space'); if (active?.id === 'snowball-targets') data.stats.throws++; active?.click?.(1); } };
+  canvas.addEventListener('pointerup', endLook); canvas.addEventListener('pointercancel', endLook);
+  const hold = (id: string, down: () => void, up: () => void) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* ignore */ } b.classList.add('on'); down(); }); const end = () => { b.classList.remove('on'); up(); }; b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end); };
+  hold('tJump', () => player.keys.add('Space'), () => player.keys.delete('Space'));
+  hold('tAct', () => { active?.press?.('Space'); chargeStart(); }, () => chargeRelease());
+  const tap = (id: string, f: () => void) => $(id).addEventListener('pointerdown', e => { e.preventDefault(); f(); });
+  tap('tMenu', () => showMenu(true)); tap('tPhoto', () => takePhoto()); tap('tRetry', () => { if (active && def) startMinigame(def.minigames.indexOf(active.id)); }); tap('tGames', () => openSheet());
+  document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('gesturechange', e => e.preventDefault());
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  addEventListener('contextmenu', e => { if (mobile) e.preventDefault(); });
 }
+/** iOS-style action sheet for picking a minigame without a keyboard. */
+function openSheet() {
+  if (!def || !world) return; const sheet = $('sheet'), scrim = $('scrim');
+  const close = () => { sheet.classList.add('hidden'); scrim.classList.add('hidden'); };
+  sheet.innerHTML = `<div class="grp"><div class="ttl">Minigames in ${esc(def.name)}</div>${def.minigames.map((g, i) => `<button data-i="${i}">${MINIGAME_INFO[g].title}${(data.stars[def!.id]?.[g] ?? 0) ? ' ✔' : ''}</button>`).join('')}<button data-i="-1">Free exploration</button></div><div class="grp cancel"><button data-i="x">Cancel</button></div>`;
+  sheet.classList.remove('hidden'); scrim.classList.remove('hidden'); scrim.onclick = close;
+  sheet.querySelectorAll<HTMLElement>('button').forEach(b => (b.onclick = () => { const v = b.dataset.i!; close(); if (v === 'x') return; if (v === '-1') { active?.dispose(); active = null; toast('Free exploration'); } else startMinigame(Number(v)); }));
+}
+function banner(text: string, id: string) { if (sessionStorage.getItem(id)) return; const b = $('banner'); $('bannerText').textContent = text; b.style.display = 'flex'; $('bannerX').onclick = () => { b.style.display = 'none'; sessionStorage.setItem(id, '1'); }; }
+let wl: { release(): Promise<void> } | null = null;
+async function wakeLock() { try { const nv = navigator as unknown as { wakeLock?: { request(t: string): Promise<{ release(): Promise<void> }> } }; if (nv.wakeLock && !wl) { wl = await nv.wakeLock.request('screen'); (wl as unknown as EventTarget).addEventListener?.('release', () => { wl = null; }); } } catch { wl = null; } }
+function unlockIOSAudio() { try { const a = new Audio(SILENT_WAV); a.loop = true; a.setAttribute('playsinline', ''); void a.play().catch(() => {}); } catch { /* optional */ } } // lets WebAudio play with the iPhone silent switch on
+for (const ev of ['orientationchange']) addEventListener(ev, () => setTimeout(resize, 250)); window.visualViewport?.addEventListener('resize', () => resize());
 
 // ---- menu ----
 const EMOJI: Record<string, string> = { tree: '🎄', street: '🏘️', market: '🛍️', garden: '🌲', zoo: '🦌', drive: '🚗', tower: '🗼', village: '🏡', square: '⛲', water: '⛵', castle: '🏰' };
@@ -156,8 +186,8 @@ function showMenu(resume: boolean) {
   <div class="hdr">Displays</div><div class="group" id="grid" role="list"></div>
   <div class="hdr">Settings</div><div class="group">
    <div class="row"><span class="lab">Graphics mode</span><select id="qual" aria-label="Graphics mode">${QUALITIES.map(q => `<option value="${q}" ${q === S.quality ? 'selected' : ''}>${QUALITY[q].label}</option>`).join('')}</select></div>${rowSel('dif', 'Difficulty', ['easy', 'normal', 'hard'], S.difficulty)}
-   ${rowRange('vol', 'Volume', 0, 1, 0.05, S.volume)}${rowRange('sens', 'Mouse sensitivity', 0.3, 2.5, 0.1, S.sensitivity)}${rowRange('fov', 'Field of view', 55, 100, 1, S.fov)}
-   ${sw('inv', 'Invert Y', S.invertY)}${sw('rm', 'Reduce motion', S.reducedMotion)}${sw('big', 'Larger text', S.bigText)}${sw('fps', 'Show FPS', S.showFps)}${sw('ada', 'Auto-lower quality if slow', S.adaptive)}</div>
+   ${rowRange('vol', 'Volume', 0, 1, 0.05, S.volume)}${rowRange('sens', 'Look sensitivity', 0.3, 2.5, 0.1, S.sensitivity)}${rowRange('fov', 'Field of view', 55, 100, 1, S.fov)}
+   ${rowSel('mob', 'Mobile mode (touch controls)', ['auto', 'on', 'off'], S.mobile)}${sw('inv', 'Invert Y', S.invertY)}${sw('rm', 'Reduce motion', S.reducedMotion)}${sw('big', 'Larger text', S.bigText)}${sw('fps', 'Show FPS', S.showFps)}${sw('ada', 'Auto-lower quality if slow', S.adaptive)}</div>
   <div class="hdr">Controls</div><div class="group"><div class="row"><span class="rs" style="white-space:normal">WASD move · Shift run · Space jump · Mouse look · 1-5 minigames · 0 free roam · R retry · F photo · T automated tour · H help · M mute · P menu</span></div></div>
   <div class="hdr">Achievements</div><div class="group" id="ach"></div>
   <div class="hdr">Stats</div><div class="group" id="stats"></div>
@@ -182,7 +212,7 @@ function showMenu(resume: boolean) {
   on('q', 'input', e => { q = v(e); renderGrid(); }); on('reg', 'change', e => { region = v(e); renderGrid(); }); on('so', 'change', e => { sort = v(e); renderGrid(); });
   menu.querySelectorAll<HTMLElement>('#seg button').forEach(b => (b.onclick = () => { status = b.dataset.st!; menu.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', x === b)); renderGrid(); }));
   on('qual', 'change', e => { S.quality = v(e) as Quality; sv(); }); on('dif', 'change', e => { S.difficulty = v(e) as 'easy'; sv(); }); on('vol', 'input', e => { S.volume = Number(v(e)); sv(); }); on('sens', 'input', e => { S.sensitivity = Number(v(e)); sv(); }); on('fov', 'input', e => { S.fov = Number(v(e)); sv(); });
-  on('inv', 'change', e => { S.invertY = ck(e); sv(); }); on('rm', 'change', e => { S.reducedMotion = ck(e); sv(); }); on('big', 'change', e => { S.bigText = ck(e); sv(); }); on('fps', 'change', e => { S.showFps = ck(e); sv(); }); on('ada', 'change', e => { S.adaptive = ck(e); sv(); });
+  on('mob', 'change', e => { S.mobile = v(e) as 'auto'; sv(); }); on('inv', 'change', e => { S.invertY = ck(e); sv(); }); on('rm', 'change', e => { S.reducedMotion = ck(e); sv(); }); on('big', 'change', e => { S.bigText = ck(e); sv(); }); on('fps', 'change', e => { S.showFps = ck(e); sv(); }); on('ada', 'change', e => { S.adaptive = ck(e); sv(); });
   document.getElementById('resume')?.addEventListener('click', () => { menu.classList.add('hidden'); hud.classList.remove('hidden'); paused = false; player.lock(); });
   document.getElementById('tourHere')?.addEventListener('click', () => { menu.classList.add('hidden'); paused = false; player.lock(); beginTour(); });
   document.getElementById('cont')?.addEventListener('click', () => startScene(scenes.find(s => s.id === data.last)!));
@@ -227,12 +257,13 @@ function frame(now: number) {
     }
     chargeEl.firstElementChild && ((chargeEl.firstElementChild as HTMLElement).style.width = downAt ? `${Math.min(100, (performance.now() - downAt) / 7)}%` : '0');
   }
-  if (wantShot) { wantShot = false; (composer ?? { render: () => renderer.render(world!.scene, camera) }).render(); canvas.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `oneshotd-${def!.id}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); data.stats.photos++; toast('📸 Photo saved'); checkAchievements(); }); }
+  if (wantShot) { wantShot = false; (composer ?? { render: () => renderer.render(world!.scene, camera) }).render(); canvas.toBlob(b => { if (!b) return; const file = new File([b], `oneshotd-${def!.id}.png`, { type: 'image/png' }); const nv = navigator as unknown as { canShare?: (d: unknown) => boolean; share?: (d: unknown) => Promise<void> }; if (mobile && nv.canShare?.({ files: [file] })) { void nv.share!({ files: [file], title: 'OneShotD' }).catch(() => {}); data.stats.photos++; checkAchievements(); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `oneshotd-${def!.id}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); data.stats.photos++; toast('📸 Photo saved'); checkAchievements(); }); }
   const finale = now < finaleUntil; const flash = data.settings.reducedMotion ? 0 : Math.sin(time * 8) * 0.3;
   world.lights.update(time, music.position(time), finale ? 1.5 + flash : 1); if (bloom) bloom.strength = finale ? QUALITY[quality].bloom * 1.5 : QUALITY[quality].bloom;
   const targets = active?.targetPositions() ?? [];
-  topEl.textContent = `${def.name} · ★ ${sceneStars(def.id)}/${def.minigames.length * 3} · 🎁 ${giftsRound.size}/20 · [${def.minigames.map((m, i) => `${i + 1}:${MINIGAME_INFO[m].title}${(data.stars[def!.id]?.[m] ?? 0) ? ' ✔' : ''}`).join('  ')}]`;
-  goalEl.textContent = active ? active.status() + (active.best !== undefined ? ` · best ${fmt(active.best)}` : '') : 'Free exploration — press 1-' + def.minigames.length + ' to play a minigame · find gifts 🎁';
+  topEl.textContent = mobile ? `${def.name} · ★ ${sceneStars(def.id)}/${def.minigames.length * 3} · 🎁 ${giftsRound.size}/20` : `${def.name} · ★ ${sceneStars(def.id)}/${def.minigames.length * 3} · 🎁 ${giftsRound.size}/20 · [${def.minigames.map((m, i) => `${i + 1}:${MINIGAME_INFO[m].title}${(data.stars[def!.id]?.[m] ?? 0) ? ' ✔' : ''}`).join('  ')}]`;
+  { const full = active ? active.status() + (active.best !== undefined ? ` · best ${fmt(active.best)}` : '') : 'Free exploration — press 1-' + def.minigames.length + ' to play a minigame · find gifts 🎁'; goalEl.textContent = mobile && active ? (() => { const p = full.split(' · '); return [p[0], p[1], p[p.length - 1]].filter((v, i, a) => v && a.indexOf(v) === i).join(' · '); })() : mobile ? 'Free roam · 🎮 picks a minigame' : full; }
+  $('tRetry').classList.toggle('show', !!active); $('tAct').textContent = active?.id === 'light-sync' ? 'Beat' : active?.id === 'snowball-targets' ? 'Throw' : active?.id === 'photo-quest' ? 'Shoot' : 'Act';
   tbar.style.width = active && !active.done ? `${Math.max(0, active.timeLeft / active.totalTime) * 30}vw` : '0'; goalEl.style.color = active && active.timeLeft < 10 && !active.done ? '#ff8c8c' : '#fff'; hintEl.textContent = active ? active.hint : '';
   beatEl.style.display = active?.id === 'light-sync' ? 'block' : 'none'; if (active?.id === 'light-sync') { const p = (music.position(time) / 2) % 1; beatEl.style.transform = `scale(${1.8 - p * 0.8})`; beatEl.style.opacity = String(0.3 + p * 0.7); }
   if (targets.length && !paused) { let best = targets[0], bd = 1e9; for (const t of targets) { const d = Math.hypot(t.x - player.pos.x, t.z - player.pos.z); if (d < bd) { bd = d; best = t; } } const rel = (Math.atan2(best.x - player.pos.x, -(best.z - player.pos.z)) + player.yaw) * 180 / Math.PI; arrow.style.opacity = '1'; arrow.style.transform = `rotate(${rel}deg)`; distEl.textContent = `${bd.toFixed(0)} m`; } else { arrow.style.opacity = '0'; distEl.textContent = ''; }
@@ -242,6 +273,7 @@ function frame(now: number) {
 if (renderer) requestAnimationFrame(frame);
 
 // ---- title screen (gates audio on a user gesture) ----
+if (device.isMobile && !data.mobileSetupDone) { data.settings.quality = 'medium'; data.mobileSetupDone = true; save(data); } // phones start on Medium; Ultra can crash a phone browser
 applySettings();
 let snowRun = false;
 function titleSnow(on: boolean) {
@@ -253,7 +285,7 @@ function title() {
   titleSnow(true);
   overlay.classList.remove('hidden'); menu.classList.add('hidden'); const hash = location.hash.slice(1); const pre = scenes.find(s => s.id === hash);
   overlayBox.innerHTML = `<h1>🎄 OneShotD</h1><p>Christmas light tours · ${scenes.length} displays inspired by the real world</p><p style="font-size:14px">Best with headphones. Stylized recreations, not surveyed replicas.</p><button id="play">${pre ? 'Play: ' + esc(pre.name) : 'Continue'}</button>`;
-  $('play').onclick = () => { titleSnow(false); music.init(); music.ctx?.resume(); overlay.classList.add('hidden'); if (pre) startScene(pre); else showMenu(false); };
+  $('play').onclick = () => { titleSnow(false); music.init(); music.ctx?.resume(); if (device.isIOS) unlockIOSAudio(); if (mobile && !device.isIOS) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' } as FullscreenOptions).catch(() => {}); if (mobile && innerHeight > innerWidth) banner('Landscape gives the best view. Rotate your phone and turn off rotation lock.', 'rot'); if (device.isIOS && !device.isStandalone) setTimeout(() => banner('For full screen: tap Share, then Add to Home Screen.', 'a2hs'), 4000); overlay.classList.add('hidden'); if (pre) startScene(pre); else showMenu(false); };
 }
 if (renderer) title();
-(window as any).__oneshotd = { scenes, startScene: (id: string, tourMode = false) => startScene(scenes.find(s => s.id === id)!, { tour: tourMode }), startMinigame, state: () => ({ def, world, active, player }) };
+(window as any).__oneshotd = { scenes, startScene: (id: string, tourMode = false) => startScene(scenes.find(s => s.id === id)!, { tour: tourMode }), startMinigame, state: () => ({ def, world, active, player, paused }) };
