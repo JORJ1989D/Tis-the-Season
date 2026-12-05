@@ -5,7 +5,7 @@ import { QUALITY, type Quality } from './quality';
 import { buildSky } from './sky';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { glowTexture, snowTexture, asphaltTexture, woodTexture, needleTexture, facade, feltTexture } from './textures';
-import { wobbleScene, snowMounds, wrappedPoints, makeSmoke, type Look } from './cozy';
+import { wobbleScene, snowMounds, wrappedPoints, makeSmoke, clayScene, type Look } from './cozy';
 import type { SceneDef } from './types';
 import { buildFlagship, buildSecret, type Moment, type Secret, type FlagCtx } from './flagship';
 
@@ -23,8 +23,8 @@ export function buildWorld(def: SceneDef, quality: Quality, look: Look = 'cozy')
   const size = 150; // half-extent; 300x300 explorable
   const skyHue = def.palette === 'warm' ? 0.07 : def.palette === 'cool' ? 0.6 : 0.72; const skyTint = new THREE.Color().setHSL(skyHue + (rand() - 0.5) * 0.05, 0.6, 0.035);
   const scene = new THREE.Scene(); scene.background = skyTint; scene.fog = new THREE.FogExp2(skyTint.clone().multiplyScalar(1.6).getHex(), cfg.fog);
-  scene.add(cozy ? new THREE.HemisphereLight(0x9aa6dc, 0x6b5042, 1.55) : new THREE.HemisphereLight(0x8aa4e0, 0x39466a, 1.5));
-  const sun = new THREE.DirectionalLight(cozy ? 0xe6d3cf : 0xb9c8ff, 1.1); sun.position.set(-60, 120, 40); scene.add(sun);
+  scene.add(look === 'claymation' ? new THREE.HemisphereLight(0xb9b2dc, 0x7d5d4a, 2.0) : cozy ? new THREE.HemisphereLight(0x9aa6dc, 0x6b5042, 1.55) : new THREE.HemisphereLight(0x8aa4e0, 0x39466a, 1.5));
+  const sun = new THREE.DirectionalLight(look === 'claymation' ? 0xffe2c4 : cozy ? 0xe6d3cf : 0xb9c8ff, look === 'claymation' ? 1.4 : 1.1); sun.position.set(-60, 120, 40); scene.add(sun);
   if (cfg.shadowMap > 0) { sun.castShadow = true; const ms = cfg.shadowMap; sun.shadow.mapSize.set(ms, ms); const sc = sun.shadow.camera; sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.near = 1; sc.far = 320; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun.target); }
   let santaPos: THREE.Vector3 | null = null; const lights = new LightField(def.palette, rand, cfg.lightDensity); const obstacles: Obstacle[] = []; const points: THREE.Vector3[] = []; const houses: THREE.Vector3[] = []; const marks: Landmark[] = []; const counts: Record<string, number> = {};
   const mark = (kind: LandmarkKind, label: string, x: number, z: number, dist: number, height: number, focusY = 4, every = 1) => { counts[kind] = (counts[kind] ?? 0) + 1; if ((counts[kind] - 1) % every === 0) marks.push({ kind, label, pos: V(x, 0, z), dist, height, focusY }); };
@@ -317,10 +317,11 @@ export function buildWorld(def: SceneDef, quality: Quality, look: Look = 'cozy')
   // cozy finishing: handmade wobble, snow drifts, chimney smoke, cocoa steam, ground sparkle and a near layer of big flakes
   const focus = V(0, 0, 0); let smokeA: { update(t: number, w?: number): void } | null = null, steamA: { update(t: number, w?: number): void } | null = null; let sparkle: ReturnType<typeof wrappedPoints> | null = null, flakesNear: ReturnType<typeof wrappedPoints> | null = null;
   if (cozy) {
-    wobbleScene(scene, def.seed); snowMounds(scene, obstacles, def.seed, snowMat, 220 * Math.max(0.3, cfg.detail));
+    wobbleScene(scene, def.seed, look === 'claymation' ? 2.4 : 1); snowMounds(scene, obstacles, def.seed, snowMat, 220 * Math.max(0.3, cfg.detail));
     if (quality !== 'potato') { smokeA = makeSmoke(scene, chimneys.slice(0, 50), 6, new THREE.Color(0.95, 0.82, 0.68), 6, 2.2); steamA = makeSmoke(scene, steam.slice(0, 30), 5, new THREE.Color(0.9, 0.9, 0.95), 2.6, 1.2); }
     if (cfg.sparkle > 0) { sparkle = wrappedPoints(cfg.sparkle, 90, 'sparkle', 9); scene.add(sparkle.pts); } if (cfg.flakes > 0) { flakesNear = wrappedPoints(cfg.flakes, 60, 'flake', 7); scene.add(flakesNear.pts); }
   }
+  if (look === 'claymation') clayScene(scene, true);
   const moments: Moment[] = []; const animators: ((t: number) => void)[] = [];
   const fctx: FlagCtx = { scene, lights, obstacles, points, rand: mulberry32(def.seed + 777), size, mark, free, moments, animate: animators, arch, spawnZ };
   if (def.id !== 'kermit-tyree-farm') buildFlagship(def.id, fctx); const secret = buildSecret(fctx);

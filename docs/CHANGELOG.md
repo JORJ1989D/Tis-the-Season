@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.15.0 - Claymation look
+- New Look in Settings: Claymation. Matte plasticine materials with thumbprint bump, strongly lumpy handmade shapes, saturated soft studio light and 10 fps stop-motion animation for characters, lights and scenery. This is real-time shading in the game engine, not pre-rendered Blender assets.
+
 ## 0.14.0 - Cozy look, play modes, thumbnails, drone flyover
 - Cozy look (default): warm colour grade, vignette and film grain, handmade vertex wobble on trees, houses and snowmen, felt and wool bump textures, snow drifts at building bases, chimney smoke, cocoa steam, wreaths, warm window glows, twinkling ground sparkle, a near layer of big snowflakes, softly breathing lights, snow-crunch footsteps and fireplace crackle. Choose Cozy, Classic or Storybook (posterized tones and stop-motion animation) in Settings.
 - Play mode: Unlocked (default) makes every character, effect and decoration available; Game mode uses candy canes to unlock them.

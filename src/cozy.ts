@@ -1,24 +1,26 @@
 import * as THREE from 'three';
-import { glowTexture } from './textures';
+import { glowTexture, clayTexture } from './textures';
 
-export type Look = 'cozy' | 'classic' | 'storybook';
-export const LOOKS: Look[] = ['cozy', 'classic', 'storybook'];
-export const LOOK_DESC: Record<Look, string> = { cozy: 'Warm light, soft grain, handmade wobble and gentle motion.', classic: 'The original clean, crisp look.', storybook: 'Soft tones and stop-motion animation, like a puppet film.' };
+export type Look = 'cozy' | 'classic' | 'storybook' | 'claymation';
+export const LOOKS: Look[] = ['cozy', 'classic', 'storybook', 'claymation'];
+export const LOOK_DESC: Record<Look, string> = { cozy: 'Warm light, soft grain, handmade wobble and gentle motion.', classic: 'The original clean, crisp look.', storybook: 'Soft tones and stop-motion animation, like a puppet film.', claymation: 'Plasticine clay shading with thumbprints, soft studio light and 10 fps stop-motion animation.' };
 
 /** Colour-grade settings per look, driven into the post-processing pass. */
-export const GRADE: Record<Look, { warm: number; vig: number; grain: number; poster: number }> = {
-  cozy: { warm: 0.85, vig: 0.38, grain: 0.035, poster: 0 },
-  classic: { warm: 0, vig: 0.12, grain: 0, poster: 0 },
-  storybook: { warm: 0.6, vig: 0.45, grain: 0.05, poster: 0.55 }
+export const GRADE: Record<Look, { warm: number; vig: number; grain: number; poster: number; sat: number }> = {
+  cozy: { warm: 0.85, vig: 0.38, grain: 0.035, poster: 0, sat: 1 },
+  classic: { warm: 0, vig: 0.12, grain: 0, poster: 0, sat: 1 },
+  storybook: { warm: 0.6, vig: 0.45, grain: 0.05, poster: 0.55, sat: 1 },
+  claymation: { warm: 0.55, vig: 0.28, grain: 0.02, poster: 0, sat: 1.22 }
 };
 
 /** Warm grade, vignette, film grain and optional posterize in one cheap full-screen pass (applied after tone mapping). */
 export const GradeShader = {
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, time: { value: 0 }, warm: { value: 0.8 }, vig: { value: 0.35 }, grain: { value: 0.03 }, poster: { value: 0 } },
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, time: { value: 0 }, warm: { value: 0.8 }, vig: { value: 0.35 }, grain: { value: 0.03 }, poster: { value: 0 }, sat: { value: 1 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float time, warm, vig, grain, poster; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float time, warm, vig, grain, poster, sat; varying vec2 vUv;
   void main(){ vec4 c = texture2D(tDiffuse, vUv); vec3 col = c.rgb; float l = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(col, col * vec3(1.07, 1.0, 0.9), warm); col += warm * 0.03 * vec3(1.0, 0.55, 0.28) * (1.0 - l);
+    col = mix(vec3(l), col, sat);
     vec2 d = vUv - 0.5; col *= 1.0 - vig * smoothstep(0.3, 0.85, length(d) * 1.3);
     float n = fract(sin(dot(vUv * vec2(1731.0, 977.0) + fract(time) * 31.0, vec2(12.9898, 78.233))) * 43758.5453); col += (n - 0.5) * grain;
     if (poster > 0.0) { float lv = mix(256.0, 7.0, poster); col = floor(col * lv + 0.5) / lv; }
@@ -29,13 +31,13 @@ export const GradeShader = {
 const nz = (x: number, y: number, z: number, s: number) => Math.sin(x * 1.7 + s) * Math.cos(z * 1.3 + s * 1.9) + Math.sin(y * 2.1 + x * 0.6 + s * 0.7) * 0.6;
 
 /** Nudges the vertices of soft shapes (trees, bushes, snowmen, roofs, boxes) so nothing is a perfect primitive. Runs once per display. */
-export function wobbleScene(scene: THREE.Scene, seed: number) {
+export function wobbleScene(scene: THREE.Scene, seed: number, strength = 1) {
   const done = new Set<string>(); let i = 0;
   scene.traverse(o => {
     const m = o as THREE.Mesh; if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh || m.userData.keep) return; const g = m.geometry; if (done.has(g.uuid)) return; done.add(g.uuid);
     const t = g.type; const amp = t === 'SphereGeometry' ? 0.05 : t === 'ConeGeometry' ? 0.045 : t === 'CylinderGeometry' ? 0.03 : t === 'BoxGeometry' ? 0.012 : 0; if (!amp) return;
     const p = g.attributes.position as THREE.BufferAttribute; if (p.count > 4000) return; g.computeBoundingSphere(); const R = Math.max(0.2, g.boundingSphere?.radius ?? 1); if (R > 40 || (m.material as THREE.Material).side === THREE.BackSide) return; const s = seed * 0.013 + (i++) * 1.7;
-    for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k); const a = amp * R; p.setXYZ(k, x + nz(x, y, z, s) * a, y + nz(z, x, y, s + 2) * a * 0.6, z + nz(y, z, x, s + 4) * a); }
+    for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k); const a = amp * strength * R; p.setXYZ(k, x + nz(x, y, z, s) * a, y + nz(z, x, y, s + 2) * a * 0.6, z + nz(y, z, x, s + 4) * a); }
     p.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
   });
 }
@@ -68,4 +70,14 @@ export function makeSmoke(scene: THREE.Scene, emitters: THREE.Vector3[], per: nu
   const pts = new THREE.Points(g, new THREE.PointsMaterial({ size, map: glowTexture(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true })); pts.frustumCulled = false; scene.add(pts);
   const seeds = Array.from({ length: n }, (_, i) => (i * 0.6180339) % 1);
   return { update(t: number, wind = 0.6) { for (let e = 0; e < emitters.length; e++) for (let k = 0; k < per; k++) { const i = e * per + k, s = seeds[i]; const ph = (t * 0.12 + k / per + s * 0.2) % 1; const em = emitters[e]; pos[i * 3] = em.x + Math.sin(ph * 5 + s * 20) * 0.35 * ph + wind * ph * ph * 4; pos[i * 3 + 1] = em.y + ph * rise; pos[i * 3 + 2] = em.z + Math.cos(ph * 4 + s * 17) * 0.35 * ph; const f = Math.sin(ph * Math.PI) * 0.5; col[i * 3] = tint.r * f; col[i * 3 + 1] = tint.g * f; col[i * 3 + 2] = tint.b * f; } g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true; } };
+}
+
+/** Turns standard materials into matte plasticine with a thumbprint bump, or restores them. Remembers the originals on the material. */
+export function clayMat(m: THREE.Material, on: boolean) {
+  const s = m as THREE.MeshStandardMaterial; if (!s.isMeshStandardMaterial) return;
+  if (on) { if (s.userData.orig) return; s.userData.orig = { roughness: s.roughness, metalness: s.metalness, bumpMap: s.bumpMap, bumpScale: s.bumpScale, flatShading: s.flatShading }; s.roughness = 0.92; s.metalness = 0; const rep = s.map?.repeat.x ?? 1; const t = clayTexture(); if (rep > 1) { const c = t.clone(); c.repeat.set(rep, rep); c.needsUpdate = true; s.bumpMap = c; } else s.bumpMap = t; s.bumpScale = 2.4; s.flatShading = false; s.needsUpdate = true; }
+  else if (s.userData.orig) { Object.assign(s, s.userData.orig); delete s.userData.orig; s.needsUpdate = true; }
+}
+export function clayScene(scene: THREE.Scene, on: boolean) {
+  const seen = new Set<THREE.Material>(); scene.traverse(o => { const m = o as THREE.Mesh; if ((m as unknown as THREE.InstancedMesh).isInstancedMesh && on) return; const mat = m.material as THREE.Material | THREE.Material[] | undefined; if (!mat) return; for (const x of Array.isArray(mat) ? mat : [mat]) if (!seen.has(x)) { seen.add(x); clayMat(x, on); } });
 }

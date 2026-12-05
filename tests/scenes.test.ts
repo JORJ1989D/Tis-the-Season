@@ -193,5 +193,5 @@ describe('play modes and looks', () => {
     expect(d.settings.mode).toBe('unlocked'); expect(d.settings.look).toBe('cozy'); expect(CHARACTERS.every(c => ownsChar(d, c.id))).toBe(true);
     d.settings.mode = 'game'; const locked = CHARACTERS.find(c => !isStarter(c.id))!; expect(ownsChar(d, locked.id)).toBe(false); expect(owns(d, 'fx-trail')).toBe(false); d.owned.push(locked.id, 'fx-trail'); expect(ownsChar(d, locked.id)).toBe(true); expect(owns(d, 'fx-trail')).toBe(true);
   });
-  it('builds a display in every look', () => { for (const look of ['cozy', 'classic', 'storybook'] as const) { const w = buildWorld(S[2], 'low', look); expect(w.lights.count).toBeGreaterThan(200); } });
+  it('builds a display in every look', () => { for (const look of ['cozy', 'classic', 'storybook', 'claymation'] as const) { const w = buildWorld(S[2], 'low', look); expect(w.lights.count).toBeGreaterThan(200); } });
 });

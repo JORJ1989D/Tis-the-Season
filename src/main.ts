@@ -20,7 +20,7 @@ import { DroneAuto, DroneFly } from './drone';
 import { Cast, VIEW_LABEL } from './cast';
 import { CHARACTERS, SHOWS, buildCharacter, type Show } from './characters';
 import { mulberry32 } from './rng';
-import { LOOKS, LOOK_DESC, GRADE, GradeShader, type Look } from './cozy';
+import { LOOKS, LOOK_DESC, GRADE, GradeShader, clayScene, type Look } from './cozy';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { ITEMS, CHAR_PRICE, DECOR_TYPES, DECOR_NAME, MAX_PLACED, owns, ownsChar, ownsDecor, buy, makeDecor, type DecorType } from './shop';
 import { ABILITIES } from './abilities';
@@ -61,7 +61,7 @@ function applySettings() {
 }
 function applyLook() {
   const g = GRADE[data.settings.look]; document.body.classList.toggle('look-cozy', data.settings.look !== 'classic');
-  if (gradePass) { const u = gradePass.uniforms; u.warm.value = g.warm; u.vig.value = g.vig; u.grain.value = data.settings.reducedMotion ? 0 : g.grain; u.poster.value = g.poster; }
+  if (gradePass) { const u = gradePass.uniforms; u.warm.value = g.warm; u.vig.value = g.vig; u.grain.value = data.settings.reducedMotion ? 0 : g.grain; u.poster.value = g.poster; u.sat.value = g.sat; }
 }
 function resize() {
   if (!renderer) return; const cfgQ = QUALITY[quality]; const base = Math.min(devicePixelRatio, cfgQ.pixelRatio); const pr = quality === 'ultra' ? Math.max(1.25, base) : quality === 'supercomputer' ? Math.min(3, Math.max(2, devicePixelRatio) * 1.25) : base;
@@ -236,7 +236,7 @@ function startScene(s: SceneDef, opts: { tour?: boolean } = {}) {
       player.pos.copy(world.spawn); player.yaw = world.spawn.z > 0 ? 0 : Math.PI; player.pitch = -0.05;
       if (QUALITY[quality].bloom > 0) { composer = new EffectComposer(renderer); composer.addPass(new RenderPass(world.scene, camera)); bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), QUALITY[quality].bloom, 0.6, 0.85); composer.addPass(bloom); composer.addPass(new OutputPass()); gradePass = new ShaderPass(new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.clone(GradeShader.uniforms), vertexShader: GradeShader.vertexShader, fragmentShader: GradeShader.fragmentShader })); composer.addPass(gradePass); } else gradePass = null; applyLook();
       giftsRound = new Set(data.giftsFound[s.id] ?? []); world.gifts.forEach((g, i) => { g.visible = !giftsRound.has(i); }); world.golden.visible = !data.goldenFound.includes(s.id);
-      cast.npcs = []; { const dq: Record<Quality, number> = { potato: 0.15, low: 0.3, medium: 0.55, high: 0.8, ultra: 1, supercomputer: 1 }; cast.detail = Math.min(dq[quality], mobile ? 0.55 : 1); cast.avatarDetail = Math.max(cast.detail, mobile ? 0.55 : quality === 'potato' || quality === 'low' ? 0.55 : 1); } cast.view = data.settings.defaultView; cast.attach(world.scene, data.settings.avatar); document.body.classList.toggle('view-other', cast.view !== 'first'); castRand = mulberry32(s.seed + 5); cast.populate(world.scene, world.obstacles, world.size, Math.min(QUALITY[quality].npcs, mobile ? 6 : 99), castRand);
+      cast.npcs = []; { const dq: Record<Quality, number> = { potato: 0.15, low: 0.3, medium: 0.55, high: 0.8, ultra: 1, supercomputer: 1 }; cast.detail = Math.min(dq[quality], mobile ? 0.55 : 1); cast.avatarDetail = Math.max(cast.detail, mobile ? 0.55 : quality === 'potato' || quality === 'low' ? 0.55 : 1); } cast.view = data.settings.defaultView; cast.attach(world.scene, data.settings.avatar); document.body.classList.toggle('view-other', cast.view !== 'first'); castRand = mulberry32(s.seed + 5); cast.populate(world.scene, world.obstacles, world.size, Math.min(QUALITY[quality].npcs, mobile ? 6 : 99), castRand); clayScene(world.scene, data.settings.look === 'claymation');
       resize(); overlay.classList.add('hidden'); hud.classList.remove('hidden'); paused = false; player.lock(); void wakeLock();
       droneAuto = new DroneAuto(world.landmarks.filter(l => l.kind !== 'edge')); droneAuto.onStop = lm => { if (cast.view === 'drone') toast(`🚁 ${lm.kind === 'intro' ? def!.name : lm.label}: ${BLURB[lm.kind] || def!.note}`, 5500); }; droneStarted = false; player.frozen = false; setDroneUi(); buildPlaced(); noseLight = null; secretUsed = false; bonus = null; evT = 75; wishUntil = 0; momentCool.clear(); questCool = performance.now() + 4000; setupQuests(); applyAbility(); data.last = s.id; data.stats.visits[s.id] = (data.stats.visits[s.id] ?? 0) + 1; save(data); history.replaceState(null, '', '#' + s.id); document.title = `${s.name} – OneShotD`;
       if (opts.tour) beginTour(); else { toast(`${s.name} — ${s.place}`); if (!data.tutorialDone) startTutorial(); }
@@ -380,7 +380,7 @@ for (const ev of ['orientationchange']) addEventListener(ev, () => setTimeout(re
 
 // ---- menu ----
 const EMOJI: Record<string, string> = { farm: '🚜', tree: '🎄', street: '🏘️', market: '🛍️', garden: '🌲', zoo: '🦌', drive: '🚗', tower: '🗼', village: '🏡', square: '⛲', water: '⛵', castle: '🏰' };
-const APP_VERSION = '0.14.0';
+const APP_VERSION = '0.15.0';
 type TabId = 'tours' | 'people' | 'shop' | 'awards' | 'settings';
 const tabScroll: Record<string, number> = {}; let currentTab: TabId = 'tours';
 const QDESC = (q: Quality) => { const c = QUALITY[q]; return `${c.label}: up to ${c.bulbCap.toLocaleString()} bulbs drawn, ${c.shadowMap ? 'shadows ' + c.shadowMap + 'px' : 'no shadows'}, ${c.bloom ? 'glow bloom' : 'no bloom'}, ${c.npcs} wandering characters, ${Math.round(c.pixelRatio * 100)}% resolution.`; };
@@ -539,7 +539,7 @@ function drawMinimap(targets: THREE.Vector3[]) {
 let lastHeading = -1; let crackleT = 0; let santaCool = 0; let last = performance.now(), time = 0, fpsAcc = 0, fpsN = 0, slowFor = 0, saveTimer = 0;
 function frame(now: number) {
   requestAnimationFrame(frame); const rawDt = (now - last) / 1000; const dt = Math.min(0.05, rawDt); last = now;
-  if (!renderer || !world || !def) return; time += dt; fpsAcc += rawDt; fpsN++; const animT = data.settings.look === 'storybook' ? Math.floor(time * 12) / 12 : time; if (gradePass) gradePass.uniforms.time.value = time;
+  if (!renderer || !world || !def) return; time += dt; fpsAcc += rawDt; fpsN++; const animT = data.settings.look === 'storybook' ? Math.floor(time * 12) / 12 : data.settings.look === 'claymation' ? Math.floor(time * 10) / 10 : time; if (gradePass) gradePass.uniforms.time.value = time;
   if (fpsAcc > 0.5) { const fps = fpsN / fpsAcc; if (data.settings.showFps) fpsEl.textContent = `${fps.toFixed(0)} fps · ${world.lights.count} lights · ${quality}`;
     if (!paused && data.settings.adaptive && fps < 28) slowFor += fpsAcc; else slowFor = 0;
     if (slowFor > 4 && quality !== 'potato') { quality = stepDown(quality); data.settings.quality = quality; save(data); slowFor = 0; const qc = QUALITY[quality]; if (qc.bloom === 0) { composer?.dispose(); composer = null; bloom = null; } if (qc.shadowMap === 0 && world) world.sun.castShadow = false; resize(); toast(`Performance: lowered to ${qc.label}. Re-enter the display for the full change.`, 3500); }
