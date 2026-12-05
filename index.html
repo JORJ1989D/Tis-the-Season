@@ -47,13 +47,25 @@ body.touch #stick{display:block} body.touch .tbtn{display:flex}
 #menu .prog{height:8px;background:#fff2;border-radius:4px;margin:6px 0 12px}#menu .prog i{display:block;height:100%;background:#ffd36b;border-radius:4px}
 #menu .fav{float:right;background:none;border:none;padding:0;font-size:16px}
 #menu .panel{background:#0d1730;border:1px solid #2a3d66;border-radius:8px;padding:12px;margin-bottom:10px;font-size:14px}
+#tourui{position:fixed;inset:0;pointer-events:none;z-index:4}
+#tourui .bar{position:absolute;left:0;right:0;height:9vh;background:#000}
+#tourui .bar.top{top:0}#tourui .bar.bot{bottom:0}
+#tourui .cap{position:absolute;left:50%;bottom:11vh;transform:translateX(-50%);width:min(760px,88vw);text-align:center;text-shadow:0 2px 10px #000;padding:14px 20px;border-radius:14px;background:linear-gradient(180deg,#07102699,#071026dd);border:1px solid #ffd36b44;backdrop-filter:blur(6px);animation:capin .9s ease}
+#tourui .tp{font-size:12px;letter-spacing:2px;opacity:.7;text-transform:uppercase}
+#tourui .tt{font-size:26px;font-weight:700;margin:2px 0;background:linear-gradient(90deg,#ffd36b,#ff9fb0);-webkit-background-clip:text;background-clip:text;color:transparent}
+#tourui .tx{font-size:15px;opacity:.92}
+#tourui .tb{position:absolute;top:calc(9vh + 10px);right:16px;display:flex;gap:6px;pointer-events:auto}
+#tourui .tb button{background:#0c1a3acc;color:#fff;border:1px solid #ffffff33;border-radius:8px;padding:6px 12px;font-size:14px;cursor:pointer}
+@keyframes capin{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
+#menu .tourbtn{margin-top:6px;background:#2b1b3d;border:1px solid #ff9fb0;border-radius:6px;padding:4px 8px;font-size:12px;color:#fff;cursor:pointer}
 .hidden{display:none!important}
 </style></head><body>
 <canvas id="c"></canvas>
 <div id="hud" class="hidden"><div id="vig"></div><div id="tbar"></div><div class="top" id="top"></div><div class="goal" id="goal"></div><div class="hint" id="hint"></div><div class="cross"></div><div class="charge" id="charge"><i></i></div>
 <svg id="arrow" viewBox="0 0 40 40"><path d="M20 4 34 34 20 27 6 34z" fill="#ffd36b" stroke="#000" stroke-width="1.5"/></svg><div id="dist"></div><div id="beat"></div>
 <canvas id="minimap" width="300" height="300"></canvas><div class="toast" id="toast"></div><div id="fps"></div>
-<div id="stick"><i></i></div><div class="tbtn" id="tJump" style="bottom:110px">Jump</div><div class="tbtn" id="tAct" style="bottom:30px">Act</div><div class="tbtn" id="tMenu" style="top:50px;right:12px;width:44px;height:44px;bottom:auto">☰</div></div>
+<div id="stick"><i></i></div><div class="tbtn" id="tJump" style="bottom:110px">Jump</div><div class="tbtn" id="tAct" style="bottom:30px">Act</div><div class="tbtn" id="tTour" style="top:104px;right:12px;width:44px;height:44px;bottom:auto">🎥</div><div class="tbtn" id="tMenu" style="top:50px;right:12px;width:44px;height:44px;bottom:auto">☰</div></div>
+<div id="tourui" class="hidden"><div class="bar top"></div><div class="bar bot"></div><div class="cap"><div class="tp" id="tourProg"></div><div class="tt" id="tourTitle"></div><div class="tx" id="tourText"></div></div><div class="tb"><button id="tourPrev" title="Previous stop (←)">⏮</button><button id="tourNext" title="Next stop (→)">⏭</button><button id="tourExit" title="Exit tour (T or Esc)">✕ Exit tour</button></div></div>
 <div id="menu"></div><canvas id="snow" class="hidden"></canvas>
 <div id="overlay" class="hidden"><div class="box" id="overlayBox"></div></div>
 <script type="module" src="/src/main.ts"></script>

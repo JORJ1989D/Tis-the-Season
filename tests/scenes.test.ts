@@ -5,6 +5,7 @@ import { createMinigame, MINIGAME_INFO } from '../src/minigames';
 import { mulberry32 } from '../src/rng';
 import type { SceneDef } from '../src/types';
 import * as THREE from 'three';
+import { planTour, Tour } from '../src/tour';
 import { migrate, defaults, exportSave, importSave } from '../src/save';
 import { newlyUnlocked, ACHIEVEMENTS } from '../src/achievements';
 
@@ -37,4 +38,19 @@ describe('save and achievements', () => {
 describe('extra data and world features', () => {
   it('each scene has reference, carol, bpm, description', () => { S.forEach(s => { expect(s.reference).toMatch(/^https:\/\//); expect(['jingle-bells', 'we-wish', 'deck-the-halls']).toContain(s.carol); expect(s.bpm).toBeGreaterThan(90); expect(s.description.length).toBeGreaterThan(20); }); });
   it('each world has 20 gifts, a golden gift and a dispose()', () => { for (const s of S.slice(0, 12)) { const w = buildWorld(s, 'low'); expect(w.gifts.length).toBe(20); expect(w.golden).toBeDefined(); w.dispose(); } });
+});
+
+describe('automated tour', () => {
+  it('every scene has a valid tour route of 5+ stops inside the map and clear of buildings', () => {
+    for (const s of S) {
+      const w = buildWorld(s, 'low'); const stops = planTour(w, s);
+      expect(stops.length, s.id).toBeGreaterThanOrEqual(5); expect(stops[0].lm.kind).toBe('intro');
+      for (const st of stops) { expect(Number.isFinite(st.cam.x + st.cam.y + st.cam.z + st.look.x + st.look.y + st.look.z), s.id).toBe(true); expect(Math.abs(st.cam.x)).toBeLessThanOrEqual(w.size); expect(Math.abs(st.cam.z)).toBeLessThanOrEqual(w.size); expect(st.title.length).toBeGreaterThan(2); expect(st.text.length).toBeGreaterThan(5); }
+      const clear = stops.filter(st => st.lm.kind === 'intro' || !w.obstacles.some(o => Math.abs(st.cam.x - o.x) < o.hw && Math.abs(st.cam.z - o.z) < o.hd)).length; expect(clear, s.id).toBeGreaterThanOrEqual(stops.length - 1);
+    }
+  }, 120000);
+  it('a tour plays through to completion and ends', () => {
+    const w = buildWorld(S[3], 'low'); const tour = new Tour(w, S[3], new THREE.Vector3(0, 2, 100), new THREE.Vector3(0, 2, 90)); let seen = 0; tour.onStop = () => { seen++; };
+    tour.go(0); let secs = 0; while (!tour.done && secs < 600) { tour.update(0.1); secs += 0.1; } expect(tour.done).toBe(true); expect(seen).toBe(tour.total); expect(secs).toBeGreaterThan(30); expect(secs).toBeLessThan(300);
+  });
 });

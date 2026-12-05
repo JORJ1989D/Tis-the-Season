@@ -11,6 +11,7 @@ import { createMinigame, MINIGAME_INFO, type Minigame } from './minigames';
 import { Music } from './music';
 import { load, save, reset, totalStars, exportSave, importSave, type SaveData, type Quality } from './save';
 import { Bursts } from './fx';
+import { Tour } from './tour';
 import { ACHIEVEMENTS, newlyUnlocked } from './achievements';
 
 const scenes = scenesJson as unknown as SceneDef[];
@@ -33,7 +34,7 @@ catch { renderer = null as unknown as THREE.WebGLRenderer; overlay.classList.rem
 const camera = new THREE.PerspectiveCamera(data.settings.fov, 1, 0.1, 900);
 const player = new Player(camera, canvas); const music = new Music(); music.volume = data.settings.volume;
 let world: World | null = null, def: SceneDef | null = null, composer: EffectComposer | null = null, bloom: UnrealBloomPass | null = null;
-let bursts: Bursts | null = null; let active: Minigame | null = null, finaleUntil = 0, paused = true, quality: Quality = data.settings.quality, giftsRound: Set<number> = new Set(), wantShot = false;
+let bursts: Bursts | null = null; let tour: Tour | null = null; const tourUi = $('tourui'); let active: Minigame | null = null, finaleUntil = 0, paused = true, quality: Quality = data.settings.quality, giftsRound: Set<number> = new Set(), wantShot = false;
 
 function applySettings() {
   const s = data.settings; player.sensitivity = s.sensitivity; player.invertY = s.invertY; player.reducedMotion = s.reducedMotion; camera.fov = s.fov; camera.updateProjectionMatrix();
@@ -59,7 +60,7 @@ player.onStep = () => music.sfx('step');
 
 // ---- scene lifecycle ----
 function disposeWorld() { active?.dispose(); active = null; composer?.dispose(); composer = null; bloom = null; if (world) { world.dispose(); world.lights.mesh?.dispose(); } world = null; }
-function startScene(s: SceneDef) {
+function startScene(s: SceneDef, opts: { tour?: boolean } = {}) {
   if (!renderer) return; music.init(); music.ctx?.resume();
   overlay.classList.remove('hidden'); overlayBox.innerHTML = `<h2>Loading ${esc(s.name)}…</h2><p>${esc(s.place)}</p>`; menu.classList.add('hidden');
   setTimeout(() => {
@@ -70,7 +71,7 @@ function startScene(s: SceneDef) {
       giftsRound = new Set(data.giftsFound[s.id] ?? []); world.gifts.forEach((g, i) => { g.visible = !giftsRound.has(i); }); world.golden.visible = !data.goldenFound.includes(s.id);
       resize(); overlay.classList.add('hidden'); hud.classList.remove('hidden'); paused = false; player.lock();
       data.last = s.id; data.stats.visits[s.id] = (data.stats.visits[s.id] ?? 0) + 1; save(data); history.replaceState(null, '', '#' + s.id); document.title = `${s.name} – OneShotD`;
-      toast(`${s.name} — ${s.place}`); if (!data.tutorialDone) tutorial();
+      if (opts.tour) beginTour(); else { toast(`${s.name} — ${s.place}`); if (!data.tutorialDone) tutorial(); }
       checkAchievements();
     } catch (e) { fatal(String((e as Error).message)); }
   }, 30);
@@ -91,6 +92,14 @@ function finishMinigame() {
   if (was > 0 && sceneDone(s)) { finaleUntil = performance.now() + 25000; toast(`${s.name} complete! Grand finale light show!`, 4000); music.sfx('win'); }
   checkAchievements();
 }
+function beginTour() {
+  if (!world || !def) return; active?.dispose(); active = null; const look = camera.position.clone().add(player.dir().multiplyScalar(10));
+  tour = new Tour(world, def, camera.position.clone(), look); hud.classList.add('hidden'); tourUi.classList.remove('hidden'); chargeEl.style.display = 'none'; downAt = 0;
+  tour.onStop = (s, i, n) => { $('tourProg').textContent = `Stop ${i + 1} of ${n}`; $('tourTitle').textContent = s.title; $('tourText').textContent = s.text; const cap = tourUi.querySelector('.cap') as HTMLElement; cap.style.animation = 'none'; void cap.offsetWidth; cap.style.animation = ''; };
+  tour.go(0);
+}
+function endTour(finished: boolean) { if (!tour) return; tour = null; tourUi.classList.add('hidden'); hud.classList.remove('hidden'); if (finished) toast('Tour complete! Explore freely, or press 1-' + (def?.minigames.length ?? 4) + ' for minigames.', 3500); }
+$('tourExit').onclick = () => endTour(false); $('tourNext').onclick = () => tour?.next(); $('tourPrev').onclick = () => tour?.prev(); $('tTour').addEventListener('pointerdown', () => (tour ? endTour(false) : beginTour()));
 function takePhoto() { wantShot = true; }
 
 // ---- input ----
@@ -101,6 +110,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM') { toast(music.toggleMute() ? '🔇 Muted' : '🔊 Sound on'); return; }
   if (e.code === 'F3') { e.preventDefault(); data.settings.showFps = !data.settings.showFps; applySettings(); save(data); return; }
   if (!world || paused) return;
+  if (tour) { if (e.code === 'KeyT' || e.code === 'KeyQ') endTour(false); else if (e.code === 'ArrowRight' || e.code === 'KeyN') tour.next(); else if (e.code === 'ArrowLeft' || e.code === 'KeyB') tour.prev(); return; }
+  if (e.code === 'KeyT') { beginTour(); return; }
   if (e.code === 'Space') { e.preventDefault(); active?.press?.('Space'); }
   if (e.code.startsWith('Digit')) { const n = Number(e.code.slice(5)); if (n === 0) { active?.dispose(); active = null; toast('Free exploration'); } else startMinigame(n - 1); }
   if (e.code === 'KeyR' && active) { const idx = def!.minigames.indexOf(active.id); startMinigame(idx); }
@@ -108,8 +119,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyH') help();
   if (e.code === 'KeyP') showMenu(true);
 });
-function help() { overlay.classList.remove('hidden'); overlayBox.innerHTML = `<h2>Controls</h2><p>WASD / arrows move · Shift run · Space jump · Mouse look<br/>1–5 start minigame · 0 free roam · R restart minigame<br/>Hold click to charge a snowball · F photo (saved as PNG) · M mute · F3 fps · P menu<br/>Gamepad: sticks move/look · A jump · B run · RT act<br/>Touch: left stick, drag right side to look, Jump/Act buttons</p><button id="closeHelp">Close</button>`; $('closeHelp').onclick = () => overlay.classList.add('hidden'); }
-document.addEventListener('pointerlockchange', () => { if (!player.locked && world && !paused && !isTouch) showMenu(true); });
+function help() { overlay.classList.remove('hidden'); overlayBox.innerHTML = `<h2>Controls</h2><p>WASD / arrows move · Shift run · Space jump · Mouse look<br/>1–5 start minigame · 0 free roam · R restart minigame · T automated landmark tour (←/→ skip, T exits)<br/>Hold click to charge a snowball · F photo (saved as PNG) · M mute · F3 fps · P menu<br/>Gamepad: sticks move/look · A jump · B run · RT act<br/>Touch: left stick, drag right side to look, Jump/Act buttons</p><button id="closeHelp">Close</button>`; $('closeHelp').onclick = () => overlay.classList.add('hidden'); }
+document.addEventListener('pointerlockchange', () => { if (!player.locked && world && !paused && !isTouch) { endTour(false); showMenu(true); } });
 addEventListener('blur', () => { if (world && !paused && !isTouch) showMenu(true); });
 // touch controls
 if (isTouch) {
@@ -127,14 +138,14 @@ if (isTouch) {
 
 // ---- menu ----
 function showMenu(resume: boolean) {
-  paused = true; downAt = 0; chargeEl.style.display = 'none'; hud.classList.add('hidden'); overlay.classList.add('hidden'); menu.classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock();
+  endTour(false); paused = true; downAt = 0; chargeEl.style.display = 'none'; hud.classList.add('hidden'); overlay.classList.add('hidden'); menu.classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock();
   const regions = ['All', ...Array.from(new Set(scenes.map(s => s.region)))]; let region = 'All', q = '', status = 'all', sort = 'tour';
   const S = data.settings; const hue = { warm: '#ffb347', cool: '#6cc4ff', multi: '#ff6ec7' };
   const sel = (opts: string[], cur: string) => opts.map(o => `<option ${o === cur ? 'selected' : ''}>${o}</option>`).join('');
   menu.innerHTML = `<h1>🎄 OneShotD</h1><div class="sub" id="summary"></div><div class="prog"><i id="progBar"></i></div>
-  <div class="bar">${resume && def ? '<button id="resume">▶ Resume</button>' : ''}${data.last && scenes.find(s => s.id === data.last) ? '<button id="cont">⏭ Continue last tour</button>' : ''}<button id="rand">🎲 Random display</button>
+  <div class="bar">${resume && def ? '<button id="resume">▶ Resume</button><button id="tourHere">🎥 Tour this display</button>' : ''}${data.last && scenes.find(s => s.id === data.last) ? '<button id="cont">⏭ Continue last tour</button>' : ''}<button id="rand">🎲 Random display</button>
   <input id="q" placeholder="Search displays…" aria-label="Search displays"/><select id="reg" aria-label="Region">${sel(regions, region)}</select><select id="st" aria-label="Status">${sel(['all', 'incomplete', 'complete', 'favorites'], status)}</select><select id="so" aria-label="Sort">${sel(['tour', 'name', 'stars', 'country'], sort)}</select></div>
-  <div class="sub">WASD move · Shift run · Space jump · 1-5 minigames · 0 free roam · R retry · F photo · H help · M mute · P menu</div>
+  <div class="sub">WASD move · Shift run · Space jump · 1-5 minigames · 0 free roam · R retry · F photo · H help · M mute · P menu · T tour</div>
   <div class="grid" id="grid" role="list"></div>
   <h2>Settings</h2><div class="panel bar">
    <label>Quality <select id="qual">${sel(['low', 'medium', 'high'], S.quality)}</select></label><label>Difficulty <select id="dif">${sel(['easy', 'normal', 'hard'], S.difficulty)}</select></label>
@@ -148,8 +159,9 @@ function showMenu(resume: boolean) {
   const renderGrid = () => {
     let list = scenes.filter(s => (region === 'All' || s.region === region) && (s.name + ' ' + s.place + ' ' + s.country).toLowerCase().includes(q.toLowerCase()) && (status === 'all' || (status === 'complete' ? sceneDone(s) : status === 'incomplete' ? !sceneDone(s) : data.favorites.includes(s.id))));
     if (sort === 'name') list = [...list].sort((a, b) => a.name.localeCompare(b.name)); else if (sort === 'stars') list = [...list].sort((a, b) => sceneStars(b.id) - sceneStars(a.id)); else if (sort === 'country') list = [...list].sort((a, b) => a.country.localeCompare(b.country));
-    grid.innerHTML = list.map(s => `<div class="card" role="listitem" tabindex="0" data-id="${s.id}" style="--c:${hue[s.palette]}" title="${esc(s.description)}"><button class="fav" data-fav="${s.id}" aria-label="Favorite">${data.favorites.includes(s.id) ? '★' : '☆'}</button><b>${s.index}. ${esc(s.name)}</b><small>${esc(s.place)}, ${esc(s.country)} · ${s.archetype} · lvl ${s.difficulty}</small><br/><small>${'★'.repeat(Math.min(6, Math.ceil(sceneStars(s.id) / 2)))}${'☆'.repeat(Math.max(0, 6 - Math.ceil(sceneStars(s.id) / 2)))} ${sceneDone(s) ? '✔' : `${sceneStars(s.id)}/${s.minigames.length * 3}`} · 🎁 ${(data.giftsFound[s.id] ?? []).length}/20 ${data.goldenFound.includes(s.id) ? '🌟' : ''}</small><br/><small>${s.minigames.map(m => MINIGAME_INFO[m].title).join(' · ')}</small><br/><a href="${esc(s.reference)}" target="_blank" rel="noopener" style="color:#9fc5ff;font-size:11px">look up this display ↗</a></div>`).join('') || '<div class="sub">No displays match.</div>';
+    grid.innerHTML = list.map(s => `<div class="card" role="listitem" tabindex="0" data-id="${s.id}" style="--c:${hue[s.palette]}" title="${esc(s.description)}"><button class="fav" data-fav="${s.id}" aria-label="Favorite">${data.favorites.includes(s.id) ? '★' : '☆'}</button><b>${s.index}. ${esc(s.name)}</b><small>${esc(s.place)}, ${esc(s.country)} · ${s.archetype} · lvl ${s.difficulty}</small><br/><small>${'★'.repeat(Math.min(6, Math.ceil(sceneStars(s.id) / 2)))}${'☆'.repeat(Math.max(0, 6 - Math.ceil(sceneStars(s.id) / 2)))} ${sceneDone(s) ? '✔' : `${sceneStars(s.id)}/${s.minigames.length * 3}`} · 🎁 ${(data.giftsFound[s.id] ?? []).length}/20 ${data.goldenFound.includes(s.id) ? '🌟' : ''}</small><br/><small>${s.minigames.map(m => MINIGAME_INFO[m].title).join(' · ')}</small><br/><a href="${esc(s.reference)}" target="_blank" rel="noopener" style="color:#9fc5ff;font-size:11px">look up this display ↗</a><br/><button class="tourbtn" data-tour="${s.id}">🎥 Auto tour</button></div>`).join('') || '<div class="sub">No displays match.</div>';
     grid.querySelectorAll<HTMLElement>('.card').forEach(c => { const go = () => startScene(scenes.find(s => s.id === c.dataset.id)!); c.onclick = go; c.onkeydown = e => { if (e.key === 'Enter') go(); }; });
+    grid.querySelectorAll<HTMLElement>('.tourbtn').forEach(b => (b.onclick = e => { e.stopPropagation(); startScene(scenes.find(s => s.id === b.dataset.tour)!, { tour: true }); }));
     grid.querySelectorAll<HTMLElement>('.fav').forEach(b => (b.onclick = e => { e.stopPropagation(); const id = b.dataset.fav!; data.favorites = data.favorites.includes(id) ? data.favorites.filter(x => x !== id) : [...data.favorites, id]; save(data); renderGrid(); }));
     const regs = regions.slice(1).map(r => `${r} ${scenes.filter(s => s.region === r && sceneDone(s)).length}/${scenes.filter(s => s.region === r).length}`).join(' · ');
     $('summary').textContent = `${scenes.length} displays · ★ ${totalStars(data)} · ${doneCount()}/${scenes.length} complete · ${regs}`; ($('progBar') as HTMLElement).style.width = `${doneCount() / scenes.length * 100}%`;
@@ -163,6 +175,7 @@ function showMenu(resume: boolean) {
   on('qual', 'change', e => { S.quality = v(e) as Quality; sv(); }); on('dif', 'change', e => { S.difficulty = v(e) as 'easy'; sv(); }); on('vol', 'input', e => { S.volume = Number(v(e)); sv(); }); on('sens', 'input', e => { S.sensitivity = Number(v(e)); sv(); }); on('fov', 'input', e => { S.fov = Number(v(e)); sv(); });
   on('inv', 'change', e => { S.invertY = ck(e); sv(); }); on('rm', 'change', e => { S.reducedMotion = ck(e); sv(); }); on('big', 'change', e => { S.bigText = ck(e); sv(); }); on('fps', 'change', e => { S.showFps = ck(e); sv(); }); on('ada', 'change', e => { S.adaptive = ck(e); sv(); });
   document.getElementById('resume')?.addEventListener('click', () => { menu.classList.add('hidden'); hud.classList.remove('hidden'); paused = false; player.lock(); });
+  document.getElementById('tourHere')?.addEventListener('click', () => { menu.classList.add('hidden'); paused = false; player.lock(); beginTour(); });
   document.getElementById('cont')?.addEventListener('click', () => startScene(scenes.find(s => s.id === data.last)!));
   on('rand', 'click', () => startScene(scenes[Math.floor(Math.random() * scenes.length)]));
   const code = $<HTMLTextAreaElement>('code');
@@ -192,14 +205,17 @@ function frame(now: number) {
     if (slowFor > 4 && quality !== 'low') { quality = quality === 'high' ? 'medium' : 'low'; data.settings.quality = quality; save(data); slowFor = 0; if (quality === 'low') { composer?.dispose(); composer = null; bloom = null; if (world) world.sun.castShadow = false; } resize(); toast(`Performance: quality lowered to ${quality}`); }
     fpsAcc = 0; fpsN = 0; }
   if (!paused) {
-    if (world.sun.castShadow) { world.sun.position.set(player.pos.x - 50, 110, player.pos.z + 40); world.sun.target.position.set(player.pos.x, 0, player.pos.z); }
-    player.update(dt, world.obstacles, world.size); music.tick(); world.update(time); bursts?.update(dt); data.stats.playSeconds += dt; saveTimer += dt; if (saveTimer > 20) { saveTimer = 0; save(data); }
+    const fp = tour ? tour.look : player.pos; if (world.sun.castShadow) { world.sun.position.set(fp.x - 50, 110, fp.z + 40); world.sun.target.position.set(fp.x, 0, fp.z); }
+    if (tour) { tour.update(dt); tour.apply(camera); if (tour.done) endTour(true); } else player.update(dt, world.obstacles, world.size);
+    music.tick(); world.update(time); bursts?.update(dt); data.stats.playSeconds += dt; saveTimer += dt; if (saveTimer > 20) { saveTimer = 0; save(data); }
+    if (!tour) {
     const fov = data.settings.fov + (player.sprinting && player.speed > 0 && !data.settings.reducedMotion ? 6 : 0); camera.fov += (fov - camera.fov) * Math.min(1, dt * 6); camera.updateProjectionMatrix();
     const pad = player.gamepad(); if (pad.a && !(window as any).__padA) { active?.press?.('Space'); active?.click?.(1); } (window as any).__padA = pad.a;
     // passive gifts
     world.gifts.forEach((g, i) => { if (g.visible && Math.hypot(g.position.x - player.pos.x, g.position.z - player.pos.z) < 1.7) { g.visible = false; bursts?.burst(g.position, 0xff7eb6); giftsRound.add(i); data.giftsFound[def!.id] = [...giftsRound]; data.stats.gifts++; music.sfx('pickup'); toast(`🎁 Gift ${giftsRound.size}/20`); if (giftsRound.size === 20) toast('All gifts found here! Look for the golden one 🌟', 3500); checkAchievements(); } });
     if (world.golden.visible && Math.hypot(world.golden.position.x - player.pos.x, world.golden.position.z - player.pos.z) < 2.2) { world.golden.visible = false; bursts?.burst(world.golden.position, 0xffd700, 60); data.goldenFound.push(def.id); data.stats.golden++; music.sfx('win'); toast('🌟 Golden gift found!', 3000); checkAchievements(); }
     if (active) { active.update(dt); if (active.done) finishMinigame(); }
+    }
     chargeEl.firstElementChild && ((chargeEl.firstElementChild as HTMLElement).style.width = downAt ? `${Math.min(100, (performance.now() - downAt) / 7)}%` : '0');
   }
   if (wantShot) { wantShot = false; (composer ?? { render: () => renderer.render(world!.scene, camera) }).render(); canvas.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `oneshotd-${def!.id}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); data.stats.photos++; toast('📸 Photo saved'); checkAchievements(); }); }
@@ -211,7 +227,7 @@ function frame(now: number) {
   tbar.style.width = active && !active.done ? `${Math.max(0, active.timeLeft / active.totalTime) * 30}vw` : '0'; goalEl.style.color = active && active.timeLeft < 10 && !active.done ? '#ff8c8c' : '#fff'; hintEl.textContent = active ? active.hint : '';
   beatEl.style.display = active?.id === 'light-sync' ? 'block' : 'none'; if (active?.id === 'light-sync') { const p = (music.position(time) / 2) % 1; beatEl.style.transform = `scale(${1.8 - p * 0.8})`; beatEl.style.opacity = String(0.3 + p * 0.7); }
   if (targets.length && !paused) { let best = targets[0], bd = 1e9; for (const t of targets) { const d = Math.hypot(t.x - player.pos.x, t.z - player.pos.z); if (d < bd) { bd = d; best = t; } } const rel = (Math.atan2(best.x - player.pos.x, -(best.z - player.pos.z)) + player.yaw) * 180 / Math.PI; arrow.style.opacity = '1'; arrow.style.transform = `rotate(${rel}deg)`; distEl.textContent = `${bd.toFixed(0)} m`; } else { arrow.style.opacity = '0'; distEl.textContent = ''; }
-  if (!paused) drawMinimap(targets);
+  if (!paused && !tour) drawMinimap(targets);
   (composer ?? { render: () => renderer.render(world!.scene, camera) }).render();
 }
 if (renderer) requestAnimationFrame(frame);
@@ -231,4 +247,4 @@ function title() {
   $('play').onclick = () => { titleSnow(false); music.init(); music.ctx?.resume(); overlay.classList.add('hidden'); if (pre) startScene(pre); else showMenu(false); };
 }
 if (renderer) title();
-(window as any).__oneshotd = { scenes, startScene: (id: string) => startScene(scenes.find(s => s.id === id)!), startMinigame, state: () => ({ def, world, active, player }) };
+(window as any).__oneshotd = { scenes, startScene: (id: string, tourMode = false) => startScene(scenes.find(s => s.id === id)!, { tour: tourMode }), startMinigame, state: () => ({ def, world, active, player }) };

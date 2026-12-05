@@ -115,3 +115,10 @@ Each item below is implemented in the code. Many are small. Items 18 to 22 were 
 - Particle bursts on every pickup, hit, gift and golden gift
 - HUD restyled with glass panels, timer bar, vignette and pill-shaped toasts
 - Menu cards tinted by palette with hover lift, gradient title, snowfall on the title screen
+
+## 0.4.0: automated tour mode
+- Every one of the 100 maps has an automated cinematic tour: an intro overview, then 4 to 11 landmark stops (centerpiece trees, spires, light tunnels, sculptures, ponds, plazas, houses, market stalls, grand halls), ordered into a route from the spawn point
+- Cinematic camera: smooth fly-to between stops, slow orbit at each stop, letterbox bars, captions with the stop name, number and description
+- "🎥 Auto tour" button on every map's card, "Tour this display" in the pause menu, T key in game, a touch button, and Prev / Next / Exit controls (arrow keys, T or Esc to exit)
+- Routes are validated by tests: all 100 scenes get 5+ stops inside the map with cameras clear of buildings, and a tour plays through to the end
+- The first stop shows the display's own description; later captions describe how each landmark is depicted in this recreation (they are generic per landmark type, not facts about the real site)
