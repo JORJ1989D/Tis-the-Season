@@ -146,3 +146,10 @@ Each item below is implemented in the code. Many are small. Items 18 to 22 were 
 - iOS handling: audio unlock, no pointer lock, screen wake lock, pause on app switch and save on page hide, WebGL context loss recovery, zoom and double tap prevention, dynamic viewport height, share sheet for photos, Add to Home Screen banner and icons, rotate hint in portrait.
 - Fixes found by phone emulation: touch pointer capture error, minigame sheet taller than a landscape screen, HUD and button overlap.
 - Verified only in Chrome iPhone emulation with software GL. Not tested on a real iPhone or WebKit.
+
+## 0.8.0: Kermit Tyree's Christmas Farm (new default map)
+- New featured map, shown first and used by the Play button on a first launch: Kermit Tyree's family farm near Elkview, WV (public descriptions say 500,000+ lights). It is a stylized recreation, not surveyed.
+- A country lane of 12 light arches with fence lights, neighbour houses, a cozy house with a Santa handing out candy canes (walk up for a candy cane greeting), a glowing garage, a lit red barn, a mega tree and light sculptures.
+- 56 glowing inflatables in 8 designs (Santa, snowman, penguin, reindeer, tree, snow globe, gift stack, elf), lit hillsides on three sides (contour rows of lights, 46 light trees, a giant tree outline with star) that you can see but not climb.
+- Tour landmarks for Santa, garage, barn, inflatables and the hillside. Sky computed for Elkview, WV. 37,000+ bulbs on Medium before thinning.
+- Data: the generator adds the farm as scene 101 listed first; the 100 world displays are unchanged.

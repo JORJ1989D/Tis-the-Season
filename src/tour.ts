@@ -6,6 +6,11 @@ const ease = (t: number) => t * t * (3 - 2 * t);
 /** Generic captions about how each landmark kind is depicted in this recreation (not claims about the real site). */
 const BLURB: Record<LandmarkKind, string> = {
   intro: '',
+  santa: 'A friendly Santa stands by the porch handing out candy canes to everyone who stops by.',
+  garage: 'The garage door glows with rows of twinkling lights, with more wrapped around every corner.',
+  barn: 'The barn roofline and doors are outlined in chasing lights, a landmark you can see from the lane.',
+  inflatable: 'Dozens of glowing inflatables, from Santas and snowmen to penguins, reindeer and snow globes, fill the yard.',
+  hillside: 'Rows of lights follow the contours of the hillside, with light trees and a giant tree outline above.',
   tree: 'Spirals of bulbs wind up the branches and pulse in time with the carol.',
   spire: 'Strings of light stream from the base to the tip and ripple upward on the beat.',
   arch: 'Arches of lights form a tunnel that waves with the music as you walk through.',

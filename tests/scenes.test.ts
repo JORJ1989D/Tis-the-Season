@@ -16,7 +16,7 @@ import { newlyUnlocked, ACHIEVEMENTS } from '../src/achievements';
 
 const S = scenes as SceneDef[];
 describe('scene data', () => {
-  it('has exactly 100 unique scenes', () => { expect(S.length).toBe(100); expect(new Set(S.map(s => s.id)).size).toBe(100); });
+  it('has 100 world displays plus the featured Kermit Tyree farm (the default map)', () => { expect(S.length).toBe(101); expect(new Set(S.map(s => s.id)).size).toBe(101); expect(S[0].id).toBe('kermit-tyree-farm'); });
   it('every scene has required fields and 4+ distinct valid minigames', () => {
     for (const s of S) { expect(s.name && s.place && s.country && s.sourceNote).toBeTruthy(); expect(new Set(s.minigames).size).toBeGreaterThanOrEqual(4); s.minigames.forEach(m => expect(MINIGAME_INFO[m]).toBeDefined()); }
   });
@@ -110,4 +110,10 @@ describe('mobile mode', () => {
   });
   it('refreshes fewer bulbs per frame on phones', () => { expect(bulbStride(18000, 30000)).toBe(1); expect(bulbStride(18000, 12000)).toBe(2); expect(bulbStride(80000, 30000)).toBe(3); expect(bulbStride(0, 12000)).toBe(1); });
   it('new saves carry the mobile settings and old saves gain them', () => { expect(defaults().settings.mobile).toBe('auto'); expect(defaults().mobileSetupDone).toBe(false); expect(migrate({ version: 2, settings: { quality: 'high' } }).settings.mobile).toBe('auto'); expect(migrate({ version: 2, settings: { quality: 'high' } }).settings.quality).toBe('high'); });
+  it('the default Kermit Tyree farm map has Santa, a barn, a garage, inflatables, lit hills and many bulbs', () => {
+    const w = buildWorld(S[0], 'medium'); const kinds = new Set(w.landmarks.map(l => l.kind));
+    expect(w.santa).not.toBeNull(); for (const k of ['santa', 'garage', 'barn', 'inflatable', 'hillside']) expect(kinds.has(k as never), k).toBe(true);
+    expect(w.lights.rawCount).toBeGreaterThan(30000); expect(w.spawn.z).toBeGreaterThan(100);
+    expect(w.obstacles.some(o => o.hw > 30 && Math.abs(o.x) > 100)).toBe(true);
+  }, 60000);
 });

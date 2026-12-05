@@ -1,4 +1,4 @@
-export type Archetype = 'tree' | 'street' | 'market' | 'garden' | 'zoo' | 'drive' | 'tower' | 'village' | 'square' | 'water' | 'castle';
+export type Archetype = 'tree' | 'street' | 'market' | 'garden' | 'zoo' | 'drive' | 'tower' | 'village' | 'square' | 'water' | 'castle' | 'farm';
 export type MinigameId = 'ornament-hunt' | 'snowball-targets' | 'light-sync' | 'gift-delivery' | 'wire-untangle' | 'sled-run' | 'cocoa-run' | 'photo-quest';
 export interface SceneDef {
   id: string; index: number; name: string; place: string; country: string; region: string;

@@ -1,5 +1,5 @@
 # 🎄 OneShotD
-Christmas light tours: 100 open-area scenes inspired by real-world holiday light displays, each with minigames, stars and a finale show. Built with TypeScript, Three.js and Vite.
+Christmas light tours: 100 open-area scenes plus the default Kermit Tyree farm map inspired by real-world holiday light displays, each with minigames, stars and a finale show. Built with TypeScript, Three.js and Vite.
 
 **Live:** https://jorj1989d.github.io/OneShotD/ (served by GitHub Pages once the deploy workflow has run; Pages must be set to "GitHub Actions" in repo settings)
 

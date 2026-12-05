@@ -235,7 +235,7 @@ function drawMinimap(targets: THREE.Vector3[]) {
 }
 
 // ---- main loop ----
-let last = performance.now(), time = 0, fpsAcc = 0, fpsN = 0, slowFor = 0, saveTimer = 0;
+let santaCool = 0; let last = performance.now(), time = 0, fpsAcc = 0, fpsN = 0, slowFor = 0, saveTimer = 0;
 function frame(now: number) {
   requestAnimationFrame(frame); const rawDt = (now - last) / 1000; const dt = Math.min(0.05, rawDt); last = now;
   if (!renderer || !world || !def) return; time += dt; fpsAcc += rawDt; fpsN++;
@@ -246,7 +246,7 @@ function frame(now: number) {
   if (!paused) {
     const fp = tour ? tour.look : player.pos; if (world.sun.castShadow) { world.sun.position.set(fp.x - 50, 110, fp.z + 40); world.sun.target.position.set(fp.x, 0, fp.z); }
     if (tour) { tour.update(dt); tour.apply(camera); if (tour.done) endTour(true); } else player.update(dt, world.obstacles, world.size);
-    music.tick(); world.update(time); bursts?.update(dt); data.stats.playSeconds += dt; saveTimer += dt; if (saveTimer > 20) { saveTimer = 0; save(data); }
+    music.tick(); world.update(time); if (world.santa && !tour) { santaCool -= dt; if (santaCool <= 0 && Math.hypot(player.pos.x - world.santa.x, player.pos.z - world.santa.z) < 4.5) { santaCool = 25; toast('🎅 Santa Kermit: “Merry Christmas! Have a candy cane!” 🍬', 3500); music.sfx('pickup'); } } bursts?.update(dt); data.stats.playSeconds += dt; saveTimer += dt; if (saveTimer > 20) { saveTimer = 0; save(data); }
     if (!tour) {
     const fov = data.settings.fov + (player.sprinting && player.speed > 0 && !data.settings.reducedMotion ? 6 : 0); camera.fov += (fov - camera.fov) * Math.min(1, dt * 6); camera.updateProjectionMatrix();
     const pad = player.gamepad(); if (pad.a && !(window as any).__padA) { active?.press?.('Space'); active?.click?.(1); } (window as any).__padA = pad.a;
@@ -283,7 +283,7 @@ function titleSnow(on: boolean) {
 }
 function title() {
   titleSnow(true);
-  overlay.classList.remove('hidden'); menu.classList.add('hidden'); const hash = location.hash.slice(1); const pre = scenes.find(s => s.id === hash);
+  overlay.classList.remove('hidden'); menu.classList.add('hidden'); const hash = location.hash.slice(1); const pre = scenes.find(s => s.id === hash) ?? (data.last ? undefined : scenes[0]);
   overlayBox.innerHTML = `<h1>🎄 OneShotD</h1><p>Christmas light tours · ${scenes.length} displays inspired by the real world</p><p style="font-size:14px">Best with headphones. Stylized recreations, not surveyed replicas.</p><button id="play">${pre ? 'Play: ' + esc(pre.name) : 'Continue'}</button>`;
   $('play').onclick = () => { titleSnow(false); music.init(); music.ctx?.resume(); if (device.isIOS) unlockIOSAudio(); if (mobile && !device.isIOS) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' } as FullscreenOptions).catch(() => {}); if (mobile && innerHeight > innerWidth) banner('Landscape gives the best view. Rotate your phone and turn off rotation lock.', 'rot'); if (device.isIOS && !device.isStandalone) setTimeout(() => banner('For full screen: tap Share, then Add to Home Screen.', 'a2hs'), 4000); overlay.classList.add('hidden'); if (pre) startScene(pre); else showMenu(false); };
 }

@@ -148,5 +148,13 @@ scenes.forEach((s, i) => {
 
 if (scenes.length !== 100) { console.error('Expected 100 scenes, got', scenes.length); process.exit(1); }
 if (new Set(scenes.map(s => s.id)).size !== 100) { console.error('Duplicate ids'); process.exit(1); }
+// Featured default map (not part of the 100 world displays): placed first and shown on first launch.
+scenes.unshift({
+  id: 'kermit-tyree-farm', index: 101, name: "Kermit Tyree's Christmas Farm", place: 'Elkview, WV', country: 'USA', region: 'North America', archetype: 'farm', palette: 'multi',
+  note: 'Family farm with more than 500,000 lights, a Santa handing out candy canes, a barn, garage and lit hillsides',
+  basis: 'inspired-by', verified: false, sourceNote: 'Stylized recreation from public descriptions (500,000+ lights, farm setting, Santa with candy canes) and photos; layout is not surveyed.',
+  lat: 38.48, lon: -81.47, seed: 424242, description: 'A family farm lit by hundreds of thousands of lights: a country lane of arches, a cozy house with Santa handing out candy canes, a glowing garage and barn, dozens of inflatables and lit hillsides. A stylized recreation inspired by Kermit Tyree\'s Christmas display in Elkview, WV.',
+  reference: 'https://wvliving.com/let-there-be-light/', carol: 'jingle-bells', bpm: 112, difficulty: 1, minigames: ['ornament-hunt', 'snowball-targets', 'light-sync', 'gift-delivery', 'photo-quest']
+});
 writeFileSync(new URL('../data/scenes.json', import.meta.url), JSON.stringify(scenes, null, 2));
 console.log('wrote', scenes.length, 'scenes');
