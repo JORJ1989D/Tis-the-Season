@@ -8,8 +8,8 @@ export const CHAR_PRICE = 10;
 const STARTERS = (() => { const seen: Record<string, number> = {}; const out = new Set<string>(['kermit-tyree-santa']); for (const c of CHARACTERS) { seen[c.show] = (seen[c.show] ?? 0) + 1; if (seen[c.show] <= 3) out.add(c.id); } return out; })();
 export const isStarter = (id: string) => STARTERS.has(id);
 /** In Unlocked mode everything is available; in Game mode items must be bought with candy canes. */
-export const owns = (d: SaveData, id: string) => d.settings.mode === 'unlocked' || d.owned.includes(id);
-export const ownsChar = (d: SaveData, id: string) => d.settings.mode === 'unlocked' || isStarter(id) || d.owned.includes(id);
+export const owns = (d: SaveData, id: string) => d.settings.mode === 'unlocked' || d.settings.unlockAll || d.owned.includes(id);
+export const ownsChar = (d: SaveData, id: string) => d.settings.mode === 'unlocked' || d.settings.unlockAll || isStarter(id) || d.owned.includes(id);
 
 export interface ShopItem { id: string; name: string; desc: string; price: number; icon: string; kind: 'fx' | 'decor' }
 export const ITEMS: ShopItem[] = [
