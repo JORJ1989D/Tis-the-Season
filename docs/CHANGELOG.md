@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.1
+- Medium is now the default graphics mode, and existing saves move to Medium once (change it in Settings).
+
 ## 0.13.0 - Flagship displays, secrets, events, requests and abilities
 - 10 flagship displays with hand-built set pieces and a scripted, repeatable light show you trigger by stepping into a glowing ring: Rockefeller (rink, angels, tree lighting), Dyker Heights (nutcracker parade), Longwood (fountain), Lincoln Park (glowing animals), Christkindlmarket (spinning pyramid), Denver (beacon tower), Blenheim (ice castle), Hong Kong (lantern pier), Busch Gardens (gingerbread house) and Callaway (tunnel of light). The rest are labelled quick visits.
 - Every display hides a light switch near the edge of the map. A hum clue appears nearby; it triggers a big light show and 5 candy canes.
@@ -155,7 +158,7 @@ Each item below is implemented in the code. Many are small. Items 18 to 22 were 
 - Tests cover the catalog (1000 unique types, all 25 geometries), 15 patterns, 900+ types used across scenes, and 10,000+ bulbs per scene before thinning
 
 ## 0.6.0: graphics modes, real night sky, map detail
-- Six graphics modes: Potato, Low, Medium, High, Ultra (the default), Supercomputer. They scale resolution, bloom, shadow-map size (off to 8192), bulb cap, soft bulb glow, snowfall (500 to 40,000 flakes), map clutter, searchlights, terrain resolution, star and Milky Way count, fog distance and bulb density per string. Saves from before this version are moved to Ultra once; after that your choice is kept. The auto-lower-quality option now steps down one mode at a time
+- Six graphics modes: Potato, Low, Medium, High, Ultra, Supercomputer (Medium is now the default). They scale resolution, bloom, shadow-map size (off to 8192), bulb cap, soft bulb glow, snowfall (500 to 40,000 flakes), map clutter, searchlights, terrain resolution, star and Milky Way count, fog distance and bulb density per string. Saves from before this version are moved to Ultra once; after that your choice is kept. The auto-lower-quality option now steps down one mode at a time
 - Real night sky: 5,044 real stars (magnitude 6 and brighter, from the d3-celestial catalog, itself derived from Hipparcos/Tycho data) are placed at their true positions for each display's own latitude and longitude, on Christmas Eve at 9 pm local solar time, with star colors from their B-V index and twinkling. No constellation lines are drawn: constellations are just where the stars really are. Southern-hemisphere displays (Sydney, Rio) show the southern sky
 - A Milky Way band placed along the galactic plane, denser toward the galactic center
 - The moon is computed, not decorative: on Christmas Eve 2026 it is a full moon (a "Cold Moon"), shown in its computed position and phase

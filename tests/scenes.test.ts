@@ -36,7 +36,7 @@ describe('world generation', () => {
 });
 
 describe('save and achievements', () => {
-  it('migrates partial old saves onto defaults', () => { const d = migrate({ stars: { a: { b: 2 } }, settings: { volume: 0.2 } }); expect(d.settings.quality).toBe('ultra'); expect(d.settings.volume).toBe(0.2); expect(d.stats.gifts).toBe(0); expect(d.stars.a.b).toBe(2); });
+  it('migrates partial old saves onto defaults', () => { const d = migrate({ stars: { a: { b: 2 } }, settings: { volume: 0.2 } }); expect(d.settings.quality).toBe('medium'); expect(d.settings.volume).toBe(0.2); expect(d.stats.gifts).toBe(0); expect(d.stars.a.b).toBe(2); });
   it('ignores garbage', () => { expect(migrate(null)).toEqual(defaults()); expect(importSave('not base64 json!!')).toBeNull(); });
   it('round-trips export/import', () => { const d = defaults(); d.stats.gifts = 7; d.favorites = ['x']; expect(importSave(exportSave(d))).toEqual(d); });
   it('unlocks achievements once', () => { const d = defaults(); d.stats.minigamesWon = 10; d.stats.gifts = 25; const first = newlyUnlocked(d, 100).map(a => a.id); expect(first).toEqual(expect.arrayContaining(['first-win', 'ten-wins', 'gifts-20'])); expect(newlyUnlocked(d, 100)).toEqual([]); expect(ACHIEVEMENTS.length).toBeGreaterThanOrEqual(10); });
@@ -93,7 +93,7 @@ describe('graphics modes', () => {
     expect(QUALITIES).toEqual(['potato', 'low', 'medium', 'high', 'ultra', 'supercomputer']);
     for (let i = 1; i < QUALITIES.length; i++) { const a = QUALITY[QUALITIES[i - 1]], b = QUALITY[QUALITIES[i]]; expect(b.bulbCap).toBeGreaterThan(a.bulbCap); expect(b.detail).toBeGreaterThan(a.detail); expect(b.snow).toBeGreaterThan(a.snow); expect(b.lightDensity).toBeGreaterThanOrEqual(a.lightDensity); expect(b.shadowMap).toBeGreaterThanOrEqual(a.shadowMap); }
   });
-  it('defaults new saves to Ultra and moves old saves to Ultra once', () => { expect(defaults().settings.quality).toBe('ultra'); expect(migrate({ settings: { quality: 'medium' } }).settings.quality).toBe('ultra'); expect(migrate({ version: 2, settings: { quality: 'low' } }).settings.quality).toBe('low'); });
+  it('defaults new saves to Medium and moves old saves to Medium once', () => { expect(defaults().settings.quality).toBe('medium'); expect(migrate({ settings: { quality: 'ultra' } }).settings.quality).toBe('medium'); expect(migrate({ version: 3, settings: { quality: 'ultra' } }).settings.quality).toBe('medium'); expect(migrate({ version: 4, settings: { quality: 'low' } }).settings.quality).toBe('low'); });
   it('builds a scene in every mode, with more detail and bulbs as the mode goes up', () => {
     const counts = QUALITIES.map(q => { const w = buildWorld(S[4], q); return w.lights.rawCount; }); for (let i = 1; i < counts.length; i++) expect(counts[i]).toBeGreaterThan(counts[i - 1] * 0.95);
   }, 180000);
@@ -110,7 +110,7 @@ describe('mobile mode', () => {
     expect(detectDevice({ userAgent: iphone, standalone: true }, true, 390).isStandalone).toBe(true);
   });
   it('refreshes fewer bulbs per frame on phones', () => { expect(bulbStride(18000, 30000)).toBe(1); expect(bulbStride(18000, 12000)).toBe(2); expect(bulbStride(80000, 30000)).toBe(3); expect(bulbStride(0, 12000)).toBe(1); });
-  it('new saves carry the mobile settings and old saves gain them', () => { expect(defaults().settings.mobile).toBe('auto'); expect(defaults().mobileSetupDone).toBe(false); expect(migrate({ version: 2, settings: { quality: 'high' } }).settings.mobile).toBe('auto'); expect(migrate({ version: 2, settings: { quality: 'high' } }).settings.quality).toBe('high'); });
+  it('new saves carry the mobile settings and old saves gain them', () => { expect(defaults().settings.mobile).toBe('auto'); expect(defaults().mobileSetupDone).toBe(false); expect(migrate({ version: 2, settings: { quality: 'high' } }).settings.mobile).toBe('auto'); expect(migrate({ version: 4, settings: { quality: 'high' } }).settings.quality).toBe('high'); });
   it('the default Kermit Tyree farm map has Santa, a barn, a garage, inflatables, lit hills and many bulbs', () => {
     const w = buildWorld(S[0], 'medium'); const kinds = new Set(w.landmarks.map(l => l.kind));
     expect(w.santa).not.toBeNull(); for (const k of ['santa', 'garage', 'barn', 'inflatable', 'hillside']) expect(kinds.has(k as never), k).toBe(true);
